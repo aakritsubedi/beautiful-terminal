@@ -45,7 +45,7 @@ struct CommandPaletteView: View {
         }
         let actions: [(String, String, () -> Void)] = [
             ("New Terminal Tab", "apple.terminal", { app.openLocal() }),
-            ("New Host…", "plus.circle", { app.isCreatingHost = true }),
+            ("New Host…", "plus.circle", { app.drawer = .host(nil) }),
             ("Import from SSH Config…", "square.and.arrow.down", { app.showImport = true }),
             ("Open Snippet Library", "curlybraces.square", { app.selection = .snippets }),
             ("Go Home", "square.grid.2x2", { app.selection = .home }),

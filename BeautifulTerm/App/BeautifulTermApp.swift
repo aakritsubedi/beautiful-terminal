@@ -18,10 +18,20 @@ struct BeautifulTermApp: App {
         .modelContainer(for: [Host.self, Snippet.self, HistoryEntry.self])
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    app.openMainWindow?()
+                    app.showPalette = false
+                    app.drawer = .settings
+                }
+                .keyboardShortcut(",", modifiers: .command)
+                .disabled(app.editingHost)
+            }
             CommandGroup(after: .newItem) {
                 Button("New Tab") { app.openLocal(); app.openMainWindow?() }
                     .keyboardShortcut("t", modifiers: .command)
-                Button("New Host…") { app.isCreatingHost = true }
+                Button("New Host…") { app.openMainWindow?(); app.drawer = .host(nil) }
+                    .disabled(app.editingHost)
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Import from SSH Config…") { app.showImport = true }
                 Divider()
@@ -41,6 +51,7 @@ struct BeautifulTermApp: App {
                 let session = app.activeSession
                 let isSSH = session.map { !$0.isLocal } ?? false
                 Button("Command Palette") { app.showPalette.toggle() }
+                    .disabled(app.editingHost)
                     .keyboardShortcut("k", modifiers: .command)
                 Button("Find…") { session?.showFindBar() }
                     .keyboardShortcut("f", modifiers: .command)
@@ -76,11 +87,6 @@ struct BeautifulTermApp: App {
                         .disabled(i >= app.sessions.count)
                 }
             }
-        }
-
-        Settings {
-            SettingsView()
-                .environment(app)
         }
     }
 }

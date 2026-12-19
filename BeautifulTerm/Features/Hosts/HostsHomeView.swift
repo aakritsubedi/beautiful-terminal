@@ -76,12 +76,12 @@ struct HostsHomeView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("New Host…") { app.isCreatingHost = true }
+                    Button("New Host…") { app.drawer = .host(nil) }
                     Button("Import from ~/.ssh/config…") { app.showImport = true }
                 } label: {
                     Label("Add Host", systemImage: "plus")
                 } primaryAction: {
-                    app.isCreatingHost = true
+                    app.drawer = .host(nil)
                 }
                 .help("New host (⇧⌘N)")
             }
@@ -163,7 +163,7 @@ struct HostsHomeView: View {
 
     private var footer: some View {
         HStack(spacing: 16) {
-            Button { app.isCreatingHost = true } label: { Label("New Host…", systemImage: "plus") }
+            Button { app.drawer = .host(nil) } label: { Label("New Host…", systemImage: "plus") }
             Button { app.showImport = true } label: { Label("Import from SSH Config…", systemImage: "square.and.arrow.down") }
             Spacer()
         }
@@ -181,7 +181,7 @@ struct HostsHomeView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             HStack(spacing: 8) {
-                Button("New Host…") { app.isCreatingHost = true }
+                Button("New Host…") { app.drawer = .host(nil) }
                     .buttonStyle(.borderedProminent)
                 Button("Import from SSH Config…") { app.showImport = true }
             }
@@ -287,7 +287,7 @@ struct HostActions: View {
         Button("Connect") { app.connectOrFocus(host) }
         Button("Open in New Tab") { app.open(host) }
         Divider()
-        Button("Edit…") { app.editingHost = host }
+        Button("Edit…") { app.drawer = .host(host) }
         Button("Copy ssh Command") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString("ssh \(host.port == 22 ? "" : "-p \(host.port) ")\(host.username)@\(host.hostname)", forType: .string)

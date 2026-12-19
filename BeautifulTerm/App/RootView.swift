@@ -7,17 +7,69 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(Preferences.Keys.appearance) private var appearance = AppAppearance.system.rawValue
+    @AppStorage(Preferences.Keys.theme) private var themeID = TerminalTheme.automaticID
+    private var theme: TerminalTheme { TerminalTheme.resolve(themeID, dark: colorScheme == .dark) }
+
     /// Terminal-first: start with the sidebar tucked away, like a plain terminal window.
-    @State private var columnVisibility: NavigationSplitViewVisibility =
-        Preferences.current.startup == .terminal ? .detailOnly : .all
+    @State private var showSidebar = Preferences.current.startup != .terminal
+    @State private var sidebarSearch = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var app = app
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
-        } detail: {
-            detail
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if showSidebar {
+                    SidebarPanel(search: $sidebarSearch)
+                }
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .disabled(app.editingHost)
+            .overlay {
+                GeometryReader { bounds in
+                    ZStack(alignment: .trailing) {
+                        if let drawer = app.drawer {
+                            Color.black.opacity(0.08)
+                                .onTapGesture { if drawer == .settings { app.drawer = nil } }
+                                .accessibilityHidden(true)
+                                .transition(.opacity)
+                            drawerContent(drawer)
+                                .frame(width: bounds.size.width * 0.4, height: bounds.size.height - 16)
+                                .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                                .clipShape(.rect(cornerRadius: 12))
+                                .shadow(color: .black.opacity(0.14), radius: 12, x: -3, y: 3)
+                                .padding(.trailing, 8)
+                                .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .animation(.easeOut(duration: reduceMotion ? 0.1 : 0.2), value: app.drawer != nil)
+                }
+            }
+            .onChange(of: app.drawer) {
+                if app.drawer == nil, !app.showPalette, let session = app.activeSession, app.mode(for: session) == .terminal {
+                    session.focusTerminal()
+                }
+            }
+            .onChange(of: app.showPalette) { if app.showPalette, app.drawer == .settings { app.drawer = nil } }
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Toggle Sidebar", systemImage: "sidebar.left") { showSidebar.toggle() }
+                        .help("Toggle Sidebar (⌃⌘S)")
+                        .keyboardShortcut("s", modifiers: [.command, .control])
+                }
+            }
+            if let session = app.activeSession, app.mode(for: session) == .terminal {
+                TerminalStatusBar(session: session, theme: theme)
+                    .id(session.id)
+            }
+        }
+        .background {
+            if app.activeSession != nil {
+                theme.swiftUIBackground
+            }
         }
         .overlay {
             if app.showPalette {
@@ -36,12 +88,6 @@ struct RootView: View {
         .onChange(of: appearance) { AppAppearance.apply(appearance) }
         // "Automatic" terminal themes follow light and dark mode.
         .onChange(of: colorScheme) { app.applyPreferences() }
-        .sheet(isPresented: $app.isCreatingHost) {
-            HostEditorView(host: nil)
-        }
-        .sheet(item: $app.editingHost) { host in
-            HostEditorView(host: host)
-        }
         .sheet(isPresented: $app.showImport) {
             ImportSSHConfigSheet()
         }
@@ -61,14 +107,28 @@ struct RootView: View {
     }
 
     @ViewBuilder
+    private func drawerContent(_ drawer: AppState.Drawer) -> some View {
+        switch drawer {
+        case .settings: SettingsView()
+        case .host(let host): HostEditorView(host: host).id(host?.id)
+        }
+    }
+
+    @ViewBuilder
     private var detail: some View {
         switch app.selection {
         case .snippets:
             SnippetLibraryView()
         case .session(let id):
             if let session = app.sessions.first(where: { $0.id == id }) {
-                SessionView(session: session)
-                    .id(session.id)
+                // Keep the strip mounted while the terminal changes underneath it.
+                VStack(spacing: 0) {
+                    if app.sessions.count > 1 {
+                        SessionTabBar(theme: theme)
+                    }
+                    SessionView(session: session, theme: theme)
+                        .id(session.id)
+                }
             } else {
                 HostsHomeView()
             }

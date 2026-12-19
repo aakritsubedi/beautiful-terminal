@@ -20,23 +20,132 @@ struct TerminalContainerView: NSViewRepresentable {
 
 final class TerminalHostView: NSView {
     private weak var current: TerminalView?
+    private var wheelMonitor: Any?
+    private var scrollerObservation: NSKeyValueObservation?
+    private var wheel = TerminalWheel()
 
     func attach(_ terminal: TerminalView) {
         guard current !== terminal else { return }
         current?.removeFromSuperview()
         terminal.removeFromSuperview()
-        terminal.frame = bounds
-        terminal.autoresizingMask = [.width, .height]
+        terminal.autoresizingMask = []
         addSubview(terminal)
         current = terminal
+        fitTerminal()
+        wheel = TerminalWheel()
+        // SwiftTerm reserves the gutter and updates its scroller as the buffer changes.
+        // A disabled scroller otherwise looks like a full-height draggable thumb.
+        if let scroller = terminal.subviews.compactMap({ $0 as? NSScroller }).first {
+            scrollerObservation = scroller.observe(\.isEnabled, options: [.initial, .new]) { bar, _ in
+                bar.isHidden = !bar.isEnabled
+            }
+            scroller.target = self
+            scroller.action = #selector(scrollBarChanged(_:))
+        }
         DispatchQueue.main.async { [weak terminal] in
             terminal?.window?.makeFirstResponder(terminal)
         }
     }
 
+    override func layout() {
+        super.layout()
+        fitTerminal()
+    }
+
+    private func fitTerminal() {
+        // SwiftUI creates a zero-sized host when reattaching a tab. Resizing
+        // SwiftTerm then would shrink its buffers and send a 1×1 PTY resize.
+        guard let current, current.frame != bounds else { return }
+        let gutter = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+        guard bounds.width >= gutter + 2 * current.caretFrame.width,
+              bounds.height >= max(1, current.caretFrame.height) else { return }
+        current.frame = bounds
+    }
+
+    @objc private func scrollBarChanged(_ bar: NSScroller) {
+        guard let current, current.canScroll else { return }
+        switch bar.hitPart {
+        case .decrementPage: current.pageUp()
+        case .incrementPage: current.pageDown()
+        case .decrementLine: current.scrollUp(lines: 1)
+        case .incrementLine: current.scrollDown(lines: 1)
+        case .knob, .knobSlot: current.scroll(toPosition: bar.doubleValue)
+        default: break
+        }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let current { window?.makeFirstResponder(current) }
+        if let wheelMonitor {
+            NSEvent.removeMonitor(wheelMonitor)
+            self.wheelMonitor = nil
+        }
+        guard let window else { return }
+        if let current { window.makeFirstResponder(current) }
+        // SwiftTerm's scrollWheel is not overridable. Only consume events that
+        // actually hit this terminal, never a drawer, popover or other pane.
+        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, let terminal = self.current, let window = self.window,
+                  event.window === window, let content = window.contentView,
+                  let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
+                  hit === terminal || hit.isDescendant(of: terminal) else { return event }
+            self.handleWheel(event, in: terminal)
+            return nil
+        }
+    }
+
+    private func handleWheel(_ event: NSEvent, in view: TerminalView) {
+        let term = view.getTerminal()
+        let size = view.getOptimalFrameSize().size
+        let lineHeight = size.height / CGFloat(max(1, term.rows))
+        if event.phase == .began || event.phase == .cancelled { wheel = TerminalWheel() }
+        let lines = wheel.lines(delta: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
+                                rowHeight: lineHeight)
+        scroll(lines: lines, at: view.convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+    }
+
+    func scroll(lines: Int, at point: NSPoint, modifiers: NSEvent.ModifierFlags) {
+        guard let view = current, lines != 0 else { return }
+        let term = view.getTerminal()
+        if view.allowMouseReporting && term.mouseMode != .off && !modifiers.contains(.shift) {
+            let size = view.getOptimalFrameSize().size
+            let lineHeight = size.height / CGFloat(max(1, term.rows))
+            let y = view.bounds.height - point.y
+            let gutter = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            let cellWidth = max(1, (size.width - gutter) / CGFloat(max(1, term.cols)))
+            // Legacy X10 reports encode the one-based coordinate plus 32 in a byte.
+            let col = max(0, min(term.cols - 1, 222, Int(point.x / cellWidth)))
+            let row = max(0, min(term.rows - 1, 222, Int(y / max(1, lineHeight))))
+            let flags = term.encodeButton(button: lines > 0 ? 4 : 5, release: false, shift: false,
+                                          meta: modifiers.contains(.option),
+                                          control: modifiers.contains(.control))
+            for _ in 0..<abs(lines) {
+                term.sendEvent(buttonFlags: flags, x: col, y: row, pixelX: Int(point.x), pixelY: Int(y))
+            }
+        } else if term.isCurrentBufferAlternate {
+            // Editors without mouse reporting own their history. Send cursor keys
+            // in the mode negotiated by the program, never to the normal shell.
+            let arrow = (term.applicationCursor ? "\u{1b}O" : "\u{1b}[") + (lines > 0 ? "A" : "B")
+            view.send(txt: String(repeating: arrow, count: abs(lines)))
+        } else if view.canScroll {
+            if lines > 0 { view.scrollUp(lines: lines) }
+            else { view.scrollDown(lines: -lines) }
+        }
+    }
+}
+
+/// Accumulate sub-row trackpad movement instead of jumping a row per event.
+struct TerminalWheel {
+    private var remainder: CGFloat = 0
+
+    mutating func lines(delta: CGFloat, precise: Bool, rowHeight: CGFloat) -> Int {
+        guard delta.isFinite, delta != 0 else { return 0 }
+        if !precise || delta.sign != remainder.sign { remainder = 0 }
+        let distance = precise ? delta / max(1, rowHeight) : delta * 3
+        let total = min(12, max(-12, distance + remainder))
+        let lines = Int(total)
+        remainder = total - CGFloat(lines)
+        return lines
     }
 }
 

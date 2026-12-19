@@ -180,7 +180,13 @@ final class TerminalSession: Identifiable {
 
     func apply(theme: TerminalTheme, fontSize: CGFloat) {
         self.fontSize = fontSize
-        terminalView.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        if terminalView.font != font {
+            terminalView.font = font
+            // SwiftTerm's font setter measures the full width. Its frame setter
+            // subtracts the scrollbar gutter before notifying the PTY.
+            terminalView.setFrameSize(terminalView.frame.size)
+        }
         terminalView.installColors(theme.swiftTermColors)
         terminalView.nativeBackgroundColor = theme.background
         terminalView.nativeForegroundColor = theme.foreground

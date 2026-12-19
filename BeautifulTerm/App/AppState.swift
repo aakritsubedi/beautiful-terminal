@@ -42,11 +42,19 @@ final class AppState {
     var selection: SidebarItem? = .home
     var modes: [UUID: SessionMode] = [:]
     var showInspector = true
+    enum Drawer: Equatable {
+        case settings
+        case host(Host?)
+    }
+    var drawer: Drawer?
+    var editingHost: Bool {
+        if case .host = drawer { return true }
+        return false
+    }
+
     var showPalette = false
     /// Text to start the palette with.
     @ObservationIgnored var paletteSeed: String?
-    var editingHost: Host?
-    var isCreatingHost = false
     var showImport = false
     var snippetRun: SnippetRunRequest?
     var toast: Toast?
@@ -160,7 +168,7 @@ final class AppState {
     func editHost(id: UUID) {
         guard let ctx = modelContext,
               let host = try? ctx.fetch(FetchDescriptor<Host>(predicate: #Predicate { $0.id == id })).first else { return }
-        editingHost = host
+        drawer = .host(host)
     }
 
     private func changeUsername(_ name: String, host id: UUID) {

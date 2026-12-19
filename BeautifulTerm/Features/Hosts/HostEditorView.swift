@@ -3,7 +3,6 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct HostEditorView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(AppState.self) private var app
     @Query private var allHosts: [Host]
@@ -31,9 +30,26 @@ struct HostEditorView: View {
 
     enum Field { case quickFill, name, hostname }
 
+    private enum TestResult {
+        case success
+        case failed(String)
+        case verify(HostKeyPrompt)
+    }
+
+    @State private var testTask: Task<Void, Never>?
+    @State private var result: TestResult?
+    private var testing: Bool { testTask != nil }
+
+    private var address: String { hostname.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var user: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var sameLogin: Bool {
+        guard let host else { return false }
+        return host.hostname == address && host.username == user && host.port == Int(port)
+            && host.authMethod == authMethod
+    }
+
     private var isValid: Bool {
-        !hostname.trimmingCharacters(in: .whitespaces).isEmpty
-            && !username.trimmingCharacters(in: .whitespaces).isEmpty
+        !address.isEmpty && !user.isEmpty
             && Int(port).map { (1...65535).contains($0) } == true
     }
 
@@ -45,23 +61,33 @@ struct HostEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                HostIcon(color: hostColor, size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(host == nil ? "New Host" : "Edit Host").font(.title3.weight(.semibold))
+                    Text(preview)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(preview)
+                        .textSelection(.enabled)
+                }
+                Spacer(minLength: 4)
+                Button("Cancel", systemImage: "xmark") { dismiss() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Cancel (Esc)")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+
             Form {
-                Section {
-                    HStack(spacing: 14) {
-                        HostIcon(color: hostColor, size: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(host == nil ? "New Host" : (name.isEmpty ? "Edit Host" : name))
-                                .font(.system(size: 15, weight: .semibold))
-                            Text(preview)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    if host == nil {
+                if host == nil {
+                    Section {
                         LabeledContent("Paste a command") {
-                            TextField("Paste a command", text: $quickFill, prompt: Text("ssh -i ~/.ssh/key.pem ubuntu@203.0.113.10"))
+                            TextField("Paste a command", text: $quickFill, prompt: Text("ssh user@example.com"))
                                 .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .font(.system(size: 12, design: .monospaced))
@@ -97,7 +123,7 @@ struct HostEditorView: View {
                     switch authMethod {
                     case .password:
                         SecureField("Password", text: $password,
-                                    prompt: Text(host == nil ? "Saved in your Keychain" : "Unchanged"))
+                                    prompt: Text(sameLogin ? "Unchanged" : "Enter password"))
                     case .key:
                         LabeledContent("Private key") {
                             HStack(spacing: 6) {
@@ -107,8 +133,10 @@ struct HostEditorView: View {
                                     }
                                 }
                                 .labelsHidden()
-                                .fixedSize()
-                                Button("Choose…", action: chooseKey)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(keyPath)
+                                Button("Choose…", action: chooseKey).fixedSize()
                             }
                         }
                         SecureField("Passphrase", text: $passphrase, prompt: Text("If the key has one"))
@@ -162,29 +190,118 @@ struct HostEditorView: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .disabled(testing)
 
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                if host == nil {
-                    Button("Save") { save(connect: false) }
-                        .disabled(!isValid)
-                    Button("Save & Connect") { save(connect: true) }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!isValid)
-                } else {
-                    Button("Save") { save(connect: false) }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!isValid)
+            VStack(alignment: .leading, spacing: 12) {
+                testFeedback
+                HStack(spacing: 8) {
+                    if testing {
+                        ProgressView().controlSize(.small)
+                        Button("Stop Test") { stopTest() }
+                    } else {
+                        Button("Test Connection") { test() }
+                            .disabled(!isValid)
+                    }
+                    Spacer(minLength: 0)
+                    if host == nil {
+                        Button("Save") { save(connect: false) }
+                            .disabled(!isValid || testing)
+                        Button("Save & Connect") { save(connect: true) }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!isValid || testing)
+                    } else {
+                        Button("Save") { save(connect: false) }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!isValid || testing)
+                    }
                 }
             }
-            .controlSize(.large)
             .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.vertical, 16)
         }
-        .frame(width: 520, height: 640)
         .onAppear(perform: load)
+        .onDisappear(perform: stopTest)
+        .onChange(of: [hostname, username, port, authMethod.rawValue, password, keyPath, passphrase]) {
+            stopTest()
+        }
+    }
+
+    @ViewBuilder
+    private var testFeedback: some View {
+        switch result {
+        case .success:
+            Label("SSH authentication succeeded.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Theme.success)
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        case .verify(let prompt):
+            VStack(alignment: .leading, spacing: 6) {
+                let changed = prompt.previousFingerprint != nil
+                Label(changed ? "Server key changed" : "Verify server identity", systemImage: "lock.shield")
+                    .font(.headline)
+                    .foregroundStyle(changed ? Theme.danger : .primary)
+                Text("Confirm the \(prompt.keyType) fingerprint for \(HostKeyStore.identity(host: prompt.host, port: prompt.port)) with the server administrator before continuing.")
+                Text(prompt.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
+                if let previous = prompt.previousFingerprint {
+                    Text("Previous key: \(previous)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Cancel Test") { result = nil }
+                    Button("Trust Once & Test") { test(approval: prompt) }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func stopTest() {
+        testTask?.cancel()
+        testTask = nil
+        result = nil
+    }
+
+    private func dismiss() {
+        stopTest()
+        app.drawer = nil
+    }
+
+    private func test(approval: HostKeyPrompt? = nil) {
+        guard isValid, let port = Int(port), !testing else { return }
+        let draft = HostSnapshot(id: host?.id ?? UUID(), name: name, hostname: address,
+                                 port: port, username: user, authMethod: authMethod,
+                                 keyPath: authMethod == .key ? keyPath : nil, colorName: colorName)
+        // Never forward a saved password to a different endpoint or account.
+        var secret = authMethod == .password ? password : passphrase
+        if secret.isEmpty, let host, sameLogin {
+            if authMethod == .password {
+                secret = KeychainStore.get(KeychainStore.Account.password(host: host.id)) ?? ""
+            } else if keyPath == host.keyPath {
+                secret = KeychainStore.get(KeychainStore.Account.passphrase(host: host.id)) ?? ""
+            }
+        }
+        if authMethod == .password && secret.isEmpty {
+            result = .failed("Enter a password to test this connection.")
+            return
+        }
+        result = nil
+        testTask = Task {
+            do {
+                let prompt = try await HostConnectionTest.run(
+                    host: draft, password: draft.authMethod == .password ? secret : nil,
+                    passphrase: draft.authMethod == .key ? secret : nil, approval: approval)
+                guard !Task.isCancelled else { return }
+                result = prompt.map(TestResult.verify) ?? .success
+            } catch {
+                guard !Task.isCancelled else { return }
+                result = .failed(TerminalSession.describe(error))
+            }
+            testTask = nil
+        }
     }
 
     private var keyChoices: [String] {
@@ -242,6 +359,7 @@ struct HostEditorView: View {
         defaultDirectory = host.defaultDirectory ?? ""
         startupCommand = host.startupCommand ?? ""
         tags = host.tags.joined(separator: ", ")
+        focus = .name
         showAdvanced = !defaultDirectory.isEmpty || !startupCommand.isEmpty || !tags.isEmpty
     }
 
@@ -258,7 +376,7 @@ struct HostEditorView: View {
     }
 
     private func save(connect: Bool) {
-        let trimmedHost = hostname.trimmingCharacters(in: .whitespaces)
+        let trimmedHost = address
         let finalName = name.trimmingCharacters(in: .whitespaces).isEmpty ? trimmedHost : name.trimmingCharacters(in: .whitespaces)
         let tagList = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let target: Host
@@ -271,7 +389,7 @@ struct HostEditorView: View {
         target.name = finalName
         target.hostname = trimmedHost
         target.port = Int(port) ?? 22
-        target.username = username.trimmingCharacters(in: .whitespaces)
+        target.username = user
         target.authMethod = authMethod
         target.keyPath = authMethod == .key ? keyPath : nil
         target.group = group.trimmingCharacters(in: .whitespaces).isEmpty ? nil : group.trimmingCharacters(in: .whitespaces)

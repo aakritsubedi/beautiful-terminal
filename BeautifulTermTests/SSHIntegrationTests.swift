@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 import NIOCore
+import Citadel
+import NIOSSH
+import Crypto
 @testable import BeautifulTerm
 
 /// End-to-end tests against a real SSH server. Opt-in: set
@@ -288,5 +291,53 @@ struct SSHIntegrationTests {
                 Issue.record("\(name): \(error)")
             }
         }
+    }
+}
+
+
+@Suite("Host drawer connection test")
+struct HostConnectionTests {
+    private struct Login: NIOSSHServerUserAuthenticationDelegate {
+        let password: String
+        var supportedAuthenticationMethods: NIOSSHAvailableUserAuthenticationMethods { .password }
+
+        func requestReceived(request: NIOSSHUserAuthenticationRequest,
+                             responsePromise: EventLoopPromise<NIOSSHUserAuthenticationOutcome>) {
+            if case .password(let submitted) = request.request,
+               request.username == "tester", submitted.password == password {
+                responsePromise.succeed(.success)
+            } else {
+                responsePromise.succeed(.failure)
+            }
+        }
+    }
+
+    @Test func temporaryTrustAndLogin() async throws {
+        let key = NIOSSHPrivateKey(ed25519Key: .init())
+        let password = UUID().uuidString
+        let port = Int.random(in: 49152...65535)
+        let host = HostSnapshot(id: UUID(), name: "Test", hostname: "127.0.0.1", port: port,
+                                username: "tester", authMethod: .password, colorName: "blue")
+        let store = SSHIntegrationTests.tempStore()
+        let server = try await SSHServer.host(host: host.hostname, port: port, hostKeys: [key],
+                                              authenticationDelegate: Login(password: password))
+        do {
+            let review = try await HostConnectionTest.run(host: host, password: password, passphrase: nil, store: store)
+            let prompt = try #require(review)
+            let publicKey = String(openSSHPublicKey: key.publicKey)
+            #expect(prompt.fingerprint == HostKeyStore.fingerprint(of: publicKey))
+            let accepted = try await HostConnectionTest.run(host: host, password: password, passphrase: nil,
+                                                            store: store, approval: prompt)
+            #expect(accepted == nil)
+            #expect(store.verdict(host: host.hostname, port: port, key: publicKey) == .unknown)
+            await #expect(throws: (any Error).self) {
+                _ = try await HostConnectionTest.run(host: host, password: "wrong", passphrase: nil,
+                                                      store: store, approval: prompt)
+            }
+        } catch {
+            try? await server.close()
+            throw error
+        }
+        try await server.close()
     }
 }

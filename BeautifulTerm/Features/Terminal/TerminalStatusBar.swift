@@ -58,7 +58,6 @@ struct TerminalStatusBar: View {
         .padding(.horizontal, 12)
         .frame(height: 24)
         .background(theme.swiftUIChrome)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .environment(\.colorScheme, theme.colorScheme)
     }
 

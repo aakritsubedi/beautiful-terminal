@@ -51,12 +51,15 @@ final class InteractiveHostKeyValidator: NIOSSHClientServerAuthenticationDelegat
     let host: String
     let port: Int
     let store: HostKeyStore
+    let rememberApproval: Bool
     let decide: @Sendable (HostKeyPrompt) async -> Bool
 
-    init(host: String, port: Int, store: HostKeyStore = .shared, decide: @escaping @Sendable (HostKeyPrompt) async -> Bool) {
+    init(host: String, port: Int, store: HostKeyStore = .shared,
+         rememberApproval: Bool = true, decide: @escaping @Sendable (HostKeyPrompt) async -> Bool) {
         self.host = host
         self.port = port
         self.store = store
+        self.rememberApproval = rememberApproval
         self.decide = decide
     }
 
@@ -72,9 +75,9 @@ final class InteractiveHostKeyValidator: NIOSSHClientServerAuthenticationDelegat
         let prompt = HostKeyPrompt(host: host, port: port, keyType: HostKeyStore.keyType(of: key),
                                    fingerprint: HostKeyStore.fingerprint(of: key), previousFingerprint: previous)
         let store = self.store, host = self.host, port = self.port, decide = self.decide
-        Task {
+        Task { [rememberApproval] in
             if await decide(prompt) {
-                store.trust(host: host, port: port, key: key)
+                if rememberApproval { store.trust(host: host, port: port, key: key) }
                 validationCompletePromise.succeed(())
             } else {
                 validationCompletePromise.fail(SSHConnectionError.hostKeyRejected)
@@ -101,10 +104,12 @@ final class SSHConnection: @unchecked Sendable, RemoteCompletionSource {
         password: String?,
         passphrase: String?,
         hostKeyStore: HostKeyStore = .shared,
+        rememberApproval: Bool = true,
         decideHostKey: @escaping @Sendable (HostKeyPrompt) async -> Bool
     ) async throws -> SSHConnection {
         let auth = try authenticationMethod(for: host, password: password, passphrase: passphrase)
-        let validator = InteractiveHostKeyValidator(host: host.hostname, port: host.port, store: hostKeyStore, decide: decideHostKey)
+        let validator = InteractiveHostKeyValidator(host: host.hostname, port: host.port, store: hostKeyStore,
+                                                    rememberApproval: rememberApproval, decide: decideHostKey)
         let client = try await SSHClient.connect(
             host: host.hostname,
             port: host.port,
@@ -302,5 +307,40 @@ final class ShellHandle: @unchecked Sendable {
 
     func finish() {
         continuation.finish()
+    }
+}
+
+
+/// Authenticate and disconnect without opening a shell. End an untrusted handshake
+/// before asking for approval so the user can verify the key without a login timeout.
+actor HostConnectionTest {
+    private var pendingKey: HostKeyPrompt?
+
+    static func run(host: HostSnapshot, password: String?, passphrase: String?,
+             store: HostKeyStore = .shared, approval: HostKeyPrompt? = nil) async throws -> HostKeyPrompt? {
+        let review = HostConnectionTest()
+        try Task.checkCancellation()
+        do {
+            let connection = try await SSHConnection.connect(
+                host: host, password: password, passphrase: passphrase,
+                hostKeyStore: store, rememberApproval: false
+            ) { prompt in
+                if let approval, approval.host == prompt.host, approval.port == prompt.port,
+                   approval.fingerprint == prompt.fingerprint, approval.keyType == prompt.keyType {
+                    return true
+                }
+                await review.record(prompt)
+                return false
+            }
+            await connection.close()
+            return nil
+        } catch {
+            if let pendingKey = await review.pendingKey { return pendingKey }
+            throw error
+        }
+    }
+
+    private func record(_ prompt: HostKeyPrompt) {
+        pendingKey = prompt
     }
 }

@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import AppKit
+import SwiftTerm
 @testable import BeautifulTerm
 
 @Suite struct LocalShellUnitTests {
@@ -201,5 +203,106 @@ import Foundation
         shell.finish()
         #expect(await waitFor { capture.exitStatus != nil || !shell.isRunning })
         #expect(!shell.isRunning)
+    }
+}
+
+@Suite struct TerminalWheelTests {
+    @Test func trackpadAccumulatesAndReverses() {
+        var wheel = TerminalWheel()
+        #expect(wheel.lines(delta: 10, precise: true, rowHeight: 16) == 0)
+        #expect(wheel.lines(delta: 9, precise: true, rowHeight: 16) == 1)
+        #expect(wheel.lines(delta: -16, precise: true, rowHeight: 16) == -1)
+        #expect(wheel.lines(delta: 0, precise: true, rowHeight: 16) == 0)
+    }
+
+    @Test func wheelTicksAndFastScroll() {
+        var wheel = TerminalWheel()
+        #expect(wheel.lines(delta: 1, precise: false, rowHeight: 16) == 3)
+        #expect(wheel.lines(delta: -1, precise: false, rowHeight: 16) == -3)
+        #expect(wheel.lines(delta: 900, precise: true, rowHeight: 16) == 12)
+    }
+}
+
+extension TerminalWheelTests {
+    private final class Output: TerminalViewDelegate {
+        var bytes: [UInt8] = []
+        func send(source: TerminalView, data: ArraySlice<UInt8>) { bytes += data }
+        func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
+        func setTerminalTitle(source: TerminalView, title: String) {}
+        func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+        func scrolled(source: TerminalView, position: Double) {}
+        func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
+        func bell(source: TerminalView) {}
+        func clipboardCopy(source: TerminalView, content: Data) {}
+        func iTermContent(source: TerminalView, content: ArraySlice<UInt8>) {}
+        func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+    }
+
+    @Test @MainActor func terminalHistoryAndEditor() throws {
+        let session = TerminalSession(local: .init(), theme: .defaultDark, fontSize: 13)
+        defer { session.tearDown() }
+        let host = TerminalHostView(frame: NSRect(x: 0, y: 0, width: 962, height: 580))
+        let view = session.terminalView
+        host.attach(view)
+        let output = Output()
+        view.terminalDelegate = output
+        let bar = try #require(view.subviews.compactMap { $0 as? NSScroller }.first)
+        for size in [12.0, 16.0, 13.0] {
+            session.apply(theme: .defaultDark, fontSize: size)
+            #expect(view.getOptimalFrameSize().width <= view.bounds.width)
+        }
+        #expect(bar.isHidden)
+        view.feed(text: String(repeating: "Output\r\n", count: 160))
+        #expect(!bar.isHidden)
+        host.scroll(lines: 4, at: .zero, modifiers: [])
+        #expect(view.scrollPosition < 1)
+        host.scroll(lines: -4, at: .zero, modifiers: [])
+        #expect(view.scrollPosition == 1)
+        #expect(output.bytes.isEmpty)
+
+        view.feed(text: "\u{1b}[?1049h")
+        #expect(bar.isHidden)
+        host.scroll(lines: 2, at: .zero, modifiers: [])
+        #expect(String(decoding: output.bytes, as: UTF8.self) == "\u{1b}[A\u{1b}[A")
+        output.bytes = []
+        view.feed(text: "\u{1b}[?1h")
+        host.scroll(lines: -1, at: .zero, modifiers: [])
+        #expect(String(decoding: output.bytes, as: UTF8.self) == "\u{1b}OB")
+        output.bytes = []
+        view.feed(text: "\u{1b}[?1000h\u{1b}[?1006h")
+        host.scroll(lines: 1, at: NSPoint(x: 0, y: 580), modifiers: [])
+        #expect(String(decoding: output.bytes, as: UTF8.self) == "\u{1b}[<64;1;1M")
+        view.feed(text: "\u{1b}[?1000l\u{1b}[?1049l")
+        #expect(!bar.isHidden)
+    }
+}
+
+@Suite struct TerminalTabTests {
+    @Test @MainActor func reattachingPreservesEditorUntilLayout() {
+        let frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        let first = TerminalHostView(frame: frame)
+        let view = TerminalView(frame: frame)
+        first.attach(view)
+        view.feed(text: "\u{1b}[?1049h\u{1b}[5;10HUnsaved draft")
+        let terminal = view.getTerminal()
+        let original = terminal.getBufferAsData()
+        let rows = terminal.rows
+        let cols = terminal.cols
+
+        // A tab switch creates a new host before SwiftUI assigns its size.
+        let restored = TerminalHostView(frame: .zero)
+        restored.attach(view)
+        restored.layoutSubtreeIfNeeded()
+        #expect(terminal.rows == rows)
+        #expect(terminal.cols == cols)
+        #expect(terminal.getBufferAsData() == original)
+
+        // Opening the second tab takes a little space for the tab strip.
+        restored.setFrameSize(NSSize(width: frame.width, height: frame.height - 38))
+        restored.layoutSubtreeIfNeeded()
+        #expect(terminal.rows < rows)
+        #expect(terminal.cols == cols)
+        #expect(terminal.isCurrentBufferAlternate)
+        #expect(String(decoding: terminal.getBufferAsData(), as: UTF8.self).contains("Unsaved draft"))
     }
 }

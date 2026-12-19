@@ -11,16 +11,127 @@ struct SettingsView: View {
     @AppStorage(Preferences.Keys.statsInterval) private var statsInterval = 2.0
     @AppStorage(Preferences.Keys.serverIntegration) private var serverIntegration = ShellIntegration.Mode.modernPrompt.rawValue
 
+    private enum Page: String, CaseIterable {
+        case appearance = "Appearance"
+        case terminal = "Terminal"
+        case shell = "Shell"
+        case privacy = "Privacy"
+
+        var symbol: String {
+            switch self {
+            case .appearance: "paintpalette"
+            case .terminal: "terminal"
+            case .shell: "chevron.left.forwardslash.chevron.right"
+            case .privacy: "lock"
+            }
+        }
+    }
+
+    @State private var page = Page.appearance
+    @State private var hoveredPage: Page?
+    @Namespace private var tabs
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var drawerFocused: Bool
+
     var body: some View {
-        TabView {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Settings").font(.title3.weight(.semibold))
+                Spacer()
+                Button("Close Settings", systemImage: "xmark") { app.drawer = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Close Settings (Esc)")
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+
+            ViewThatFits(in: .horizontal) {
+                navigation(showIcons: true)
+                navigation(showIcons: false)
+            }
+            .padding(.horizontal, 20)
+
+            content
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($drawerFocused)
+        .onAppear { drawerFocused = true }
+        .onKeyPress(.escape) {
+            app.drawer = nil
+            return .handled
+        }
+        .onChange(of: themeID) { app.applyPreferences() }
+        .onChange(of: fontSize) { app.applyPreferences() }
+        .onChange(of: autocomplete) { app.applyPreferences() }
+        .onChange(of: statsInterval) { app.applyPreferences() }
+    }
+
+    private func navigation(showIcons: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Page.allCases, id: \.self) { item in
+                let selected = page == item
+                Button {
+                    page = item
+                } label: {
+                    HStack(spacing: 6) {
+                        if showIcons {
+                            Image(systemName: item.symbol)
+                        }
+                        Text(item.rawValue)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .foregroundStyle(selected || hoveredPage == item ? .primary : .secondary)
+                    .background(hoveredPage == item ? Theme.hover : .clear, in: .rect(cornerRadius: 7))
+                    .padding(.bottom, 6)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .bottom) {
+                        if selected {
+                            Capsule()
+                                .fill(Theme.accent)
+                                .frame(height: 2)
+                                .matchedGeometryEffect(id: "selection", in: tabs)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .onHover { inside in
+                    if inside { hoveredPage = item }
+                    else if hoveredPage == item { hoveredPage = nil }
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: page)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch page {
+        case .appearance:
             Form {
                 Section {
-                    Picker("Appearance", selection: $appearance) {
-                        ForEach(AppAppearance.allCases) { a in Text(a.label).tag(a.rawValue) }
+                    HStack(spacing: 12) {
+                        ForEach(AppAppearance.allCases) { option in
+                            Button { appearance = option.rawValue } label: {
+                                AppearanceChoice(option: option, selected: appearance == option.rawValue)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.label)
+                            .accessibilityAddTraits(appearance == option.rawValue ? .isSelected : [])
+                        }
                     }
-                    .pickerStyle(.segmented)
+                    .padding(.vertical, 4)
                 } footer: {
-                    Text("The window follows this setting. The terminal uses the theme below.")
+                    Text("Window appearance and terminal theme can be set independently.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Terminal theme") {
@@ -48,9 +159,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .formStyle(.grouped)
-            .tabItem { Label("Appearance", systemImage: "paintpalette") }
-
+        case .terminal:
             Form {
                 Section("Prompt on servers") {
                     Picker("Prompt", selection: $serverIntegration) {
@@ -76,12 +185,9 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .formStyle(.grouped)
-            .tabItem { Label("Terminal", systemImage: "terminal") }
-
+        case .shell:
             ShellSettingsView()
-                .tabItem { Label("Shell", systemImage: "apple.terminal") }
-
+        case .privacy:
             Form {
                 Section("Security") {
                     LabeledContent("Passwords & passphrases") { Text("macOS Keychain") }
@@ -97,18 +203,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .formStyle(.grouped)
-            .tabItem { Label("Privacy", systemImage: "lock") }
         }
-        .frame(width: 600, height: 620)
-        .onChange(of: themeID) { app.applyPreferences() }
-        .onChange(of: appearance) {
-            AppAppearance.apply(appearance)
-            app.applyPreferences()
-        }
-        .onChange(of: fontSize) { app.applyPreferences() }
-        .onChange(of: autocomplete) { app.applyPreferences() }
-        .onChange(of: statsInterval) { app.applyPreferences() }
     }
 
     private var serverIntegrationHint: String {
@@ -120,6 +215,68 @@ struct SettingsView: View {
         case .off:
             "Nothing is typed into the server's shell. The current folder is guessed from cd commands."
         }
+    }
+}
+
+/// A miniature window shows the sidebar and content in each appearance.
+private struct AppearanceChoice: View {
+    let option: AppAppearance
+    let selected: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 7) {
+            window(dark: option == .dark)
+                .overlay {
+                    if option == .system {
+                        window(dark: true)
+                            .mask { HStack(spacing: 0) { Color.clear; Color.black } }
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(selected ? Theme.accent : .primary.opacity(hovering ? 0.35 : 0.1),
+                                      lineWidth: selected ? 2 : 1)
+                }
+            HStack(spacing: 4) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                }
+                Text(option == .system ? "System" : option.label)
+            }
+            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+            .foregroundStyle(selected || hovering ? .primary : .secondary)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+
+    private func window(dark: Bool) -> some View {
+        let ink = dark ? Color.white : Color.black
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 3) {
+                    ForEach(0..<3) { _ in Circle().frame(width: 4, height: 4) }
+                }
+                Capsule().fill(Theme.accent.opacity(0.65)).frame(width: 24, height: 5)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(ink.opacity(0.32))
+            .padding(7)
+            .background(ink.opacity(0.07))
+
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().frame(width: 24, height: 4)
+                Capsule().frame(height: 3).opacity(0.5)
+                Capsule().frame(height: 3).opacity(0.5)
+            }
+            .foregroundStyle(ink.opacity(0.25))
+            .padding(.trailing, 9)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 46)
+        .background(Color(white: dark ? 0.16 : 0.98))
     }
 }
 
@@ -209,7 +366,7 @@ private struct ShellSettingsView: View {
     var body: some View {
         Form {
             Section("Startup") {
-                Picker("When Beautiful Term opens", selection: $startup) {
+                Picker("On launch", selection: $startup) {
                     Text("Open a terminal tab").tag(Preferences.Startup.terminal.rawValue)
                     Text("Show the hosts page").tag(Preferences.Startup.home.rawValue)
                 }
@@ -219,7 +376,7 @@ private struct ShellSettingsView: View {
                     .font(.body.monospaced())
                 Text(shellHint)
                     .font(.caption).foregroundStyle(.secondary)
-                Picker("New tabs open in", selection: $newTabDirectory) {
+                Picker("New tabs", selection: $newTabDirectory) {
                     Text("The current tab's folder").tag(Preferences.NewTabDirectory.current.rawValue)
                     Text("Your home folder").tag(Preferences.NewTabDirectory.home.rawValue)
                 }
@@ -246,7 +403,6 @@ private struct ShellSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .onAppear { isDefault = DefaultTerminal.isDefault }
     }
 

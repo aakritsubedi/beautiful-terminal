@@ -51,7 +51,7 @@ enum DebugDemo {
             case "palette":
                 app.paletteSeed = d.string(forKey: "BSSHDemoPalette")
                 app.showPalette = true
-            case "newhost": app.isCreatingHost = true
+            case "newhost": app.drawer = .host(nil)
             default: break
             }
         }
