@@ -4,11 +4,11 @@ A native macOS terminal and SSH client with Fig-style autocomplete, command snip
 
 **[Download Beautiful Term for macOS](https://github.com/aakritsubedi/beautiful-terminal/releases/latest)** · Apple silicon and Intel · macOS 15 or later
 
-Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.2.0 is development-signed and has not been notarized. macOS may block the first launch.
+Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.2.1 is development-signed and has not been notarized. macOS may block the first launch.
 
 ## Updates
 
-The header shows the installed version. From 0.2.0 onward, the app checks GitHub for new releases and offers **Download** inside the main window. Choose **Install & Restart** after saving your work, or **On Quit** to keep working. Restarting closes running terminal sessions.
+The header shows the installed version, local date and time, and battery percentage on laptops. Hover over the version to see the build number. From 0.2.0 onward, the app checks GitHub for new releases and offers **Download** inside the main window. Choose **Install & Restart** after saving your work, or **On Quit** to keep working. Restarting closes running terminal sessions.
 
 Choose **Beautiful Term → Check for Updates…** to check manually. Change automatic checks in **Settings → Privacy**. Sparkle verifies the signed feed and update before installation.
 

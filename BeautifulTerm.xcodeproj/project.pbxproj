@@ -60,6 +60,7 @@
 		E77EDA9178C76EEBC8B42A79 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A4C1179CADD17D8A5ECC31 /* AppState.swift */; };
 		E7F9C8E527F5ECAB71872D00 /* Citadel in Frameworks */ = {isa = PBXBuildFile; productRef = B95DD2C821813B5C77A166D1 /* Citadel */; };
 		E8F0726EB7105831A5D431BA /* StatsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC4BCC677887D1F120F6E1B7 /* StatsModels.swift */; };
+		EB2E59D564822324C74CAC87 /* ToolbarStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F8D9782E6EE78E45056E0F7 /* ToolbarStatus.swift */; };
 		EC57606AE5C224E1A73BD25B /* SSHConfigImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15D286020680B90D9FEEAF98 /* SSHConfigImporterTests.swift */; };
 		EE2572C8DECD95EC95DD61E7 /* StatsCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B624A23CCC5C34C9201A2847 /* StatsCollector.swift */; };
 		F18D4AAF173F5857F135BE66 /* ImportSSHConfigSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3F7A0C7C04CBB8727C2800 /* ImportSSHConfigSheet.swift */; };
@@ -102,6 +103,7 @@
 		68FBD184DF1AE46A6FD55B2A /* TemplateParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemplateParser.swift; sourceTree = "<group>"; };
 		69E24EC81CEEAEB7FD6E26BC /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		6E1F635984E84096B93FDBCF /* CommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPaletteView.swift; sourceTree = "<group>"; };
+		6F8D9782E6EE78E45056E0F7 /* ToolbarStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarStatus.swift; sourceTree = "<group>"; };
 		7054D63C40FE91CE740A57D0 /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		7574EB2B0D3A5210567D3E43 /* DebugDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugDemo.swift; sourceTree = "<group>"; };
 		7C4DAAF51C296D97058A77F4 /* SSHConfigImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHConfigImporter.swift; sourceTree = "<group>"; };
@@ -359,6 +361,7 @@
 				7574EB2B0D3A5210567D3E43 /* DebugDemo.swift */,
 				C1147989CD314F4775D9F01C /* RootView.swift */,
 				98DD6B6E5E3C3B9554E17E03 /* Theme.swift */,
+				6F8D9782E6EE78E45056E0F7 /* ToolbarStatus.swift */,
 				1541693148955CA323D4E948 /* Updates.swift */,
 			);
 			path = App;
@@ -519,6 +522,7 @@
 				A8F0B888823AFD50D348951B /* TerminalSession.swift in Sources */,
 				038614AA5A91CB46CAFF1209 /* TerminalStatusBar.swift in Sources */,
 				AF23D7AD0EBA09D593A75470 /* Theme.swift in Sources */,
+				EB2E59D564822324C74CAC87 /* ToolbarStatus.swift in Sources */,
 				AE1C752E3AAD93EB1E5DFC44 /* Updates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -713,7 +717,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -726,7 +730,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.beautifulssh.app;
 				PRODUCT_MODULE_NAME = BeautifulTerm;
 				PRODUCT_NAME = "Beautiful Term";
@@ -741,7 +745,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -754,7 +758,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.beautifulssh.app;
 				PRODUCT_MODULE_NAME = BeautifulTerm;
 				PRODUCT_NAME = "Beautiful Term";

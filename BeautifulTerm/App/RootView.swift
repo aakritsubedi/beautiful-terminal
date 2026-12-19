@@ -55,11 +55,11 @@ struct RootView: View {
             .onChange(of: app.showPalette) { if app.showPalette, app.drawer == .settings { app.drawer = nil } }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    Text("v\(Updates.version)")
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .help("Beautiful Term v\(Updates.version)")
+                if #available(macOS 26, *) {
+                    ToolbarItem { ToolbarStatus() }
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem { ToolbarStatus() }
                 }
                 ToolbarItem(placement: .navigation) {
                     Button("Toggle Sidebar", systemImage: "sidebar.left") { showSidebar.toggle() }
