@@ -189,6 +189,14 @@ struct SettingsView: View {
             ShellSettingsView()
         case .privacy:
             Form {
+                Section("Updates") {
+                    Toggle("Automatically check for updates", isOn: Binding(
+                        get: { Updates.shared.automatic },
+                        set: { Updates.shared.setAutomatic($0) }
+                    ))
+                    Text("Checks GitHub for new releases. Downloads start only when you choose Download.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Security") {
                     LabeledContent("Passwords & passphrases") { Text("macOS Keychain") }
                     LabeledContent("Known hosts") {

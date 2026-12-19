@@ -7,6 +7,9 @@ options:
   developmentLanguage: en
 
 packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
   Citadel:
     url: https://github.com/orlandos-nl/Citadel.git
     minorVersion: 0.12.1
@@ -39,6 +42,7 @@ targets:
     sources:
       - BeautifulTerm
     dependencies:
+      - package: Sparkle
       - package: Citadel
       - package: SwiftTerm
       - package: swift-nio
@@ -58,8 +62,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Beautiful Term
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.2.0
+        CURRENT_PROJECT_VERSION: 2
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Automatic

@@ -2,6 +2,18 @@
 
 A native macOS terminal and SSH client with Fig-style autocomplete, command snippets with fill-in variables, and a live server dashboard.
 
+**[Download Beautiful Term for macOS](https://github.com/aakritsubedi/beautiful-terminal/releases/latest)** · Apple silicon and Intel · macOS 15 or later
+
+Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.2.0 is development-signed and has not been notarized. macOS may block the first launch.
+
+## Updates
+
+The header shows the installed version. From 0.2.0 onward, the app checks GitHub for new releases and offers **Download** inside the main window. Choose **Install & Restart** after saving your work, or **On Quit** to keep working. Restarting closes running terminal sessions.
+
+Choose **Beautiful Term → Check for Updates…** to check manually. Change automatic checks in **Settings → Privacy**. Sparkle verifies the signed feed and update before installation.
+
+## Features
+
 - **Your everyday terminal**: opens straight into a tab running your login shell (zsh, bash, fish…). New tabs follow the current folder, tab titles show the folder or running program, and autocomplete already knows your `~/.zsh_history`. It can also be the default app for `ssh://` links and `.command` scripts.
 - **Hosts and terminal**: saved hosts with groups, tags and colours, import from `~/.ssh/config`, tabbed sessions (SwiftTerm), trust-on-first-use host keys, and passwords and passphrases kept in the Keychain. Type or paste `user@host` or a whole `ssh -i key -p 2222 user@host` command into the Hosts page or the ⌘K palette to connect; pasting one into *New Host* fills in the form.
 - **Snippets**: reusable commands with variables. The variables are asked for right in the terminal, under the prompt (Tab to move between fields, ↑↓ for choices, Return to run, ⌥Return to insert without running), with a live preview of the command. Open the palette with ⌘K.
@@ -170,3 +182,12 @@ The user must be able to `sudo` with their password. One way to get a disposable
 - If the server's own startup files rewrite the prompt on every command (for example Starship or oh-my-bash), their prompt wins; integration still works.
 - There is one window with tabs. Split panes and multiple windows aren't supported yet.
 - Some apps (for example VS Code's "Open in External Terminal" and Finder's own "New Terminal at Folder") always open Terminal.app. Use the Beautiful Term service instead.
+
+
+## Publishing an update
+
+Increase both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`. The build number determines which release is newer. Use the original Sparkle signing key stored in the maintainer’s Keychain under `com.beautifulssh.app`. Keep a secure backup outside this repository.
+
+Run `scripts/make-dmg.sh` and then `scripts/make-appcast.sh`. The second script verifies the public key, signs the feed and archive, and creates the SHA-256 checksum. Publish all three files from `dist/` on the same GitHub release tagged `v<marketing version>`. Mark that release as latest only once all assets are present. The app reads `releases/latest/download/appcast.xml`.
+
+Use a Developer ID Application identity and Apple notarization for notarized distribution. Finish signing and notarization before creating the feed so the published DMG matches its signature.

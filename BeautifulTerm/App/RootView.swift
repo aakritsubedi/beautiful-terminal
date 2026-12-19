@@ -55,6 +55,12 @@ struct RootView: View {
             .onChange(of: app.showPalette) { if app.showPalette, app.drawer == .settings { app.drawer = nil } }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Text("v\(Updates.version)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .help("Beautiful Term v\(Updates.version)")
+                }
                 ToolbarItem(placement: .navigation) {
                     Button("Toggle Sidebar", systemImage: "sidebar.left") { showSidebar.toggle() }
                         .help("Toggle Sidebar (⌃⌘S)")
@@ -75,6 +81,11 @@ struct RootView: View {
             if app.showPalette {
                 CommandPaletteView()
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+        }
+        .overlay(alignment: .top) {
+            if let notice = Updates.shared.notice, app.drawer == nil, !app.showPalette {
+                UpdateBanner(updates: .shared, notice: notice)
             }
         }
         .overlay(alignment: .bottom) {

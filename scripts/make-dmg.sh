@@ -20,37 +20,38 @@ if command -v xcodegen >/dev/null; then
   xcodegen generate --quiet
 fi
 
-echo "› Building Release…"
-xcodebuild -project BeautifulTerm.xcodeproj -scheme BeautifulTerm -configuration Release \
-  -destination 'platform=macOS' \
-  -derivedDataPath "$DERIVED" -clonedSourcePackagesDirPath "$ROOT/build/SourcePackages" \
-  -skipPackagePluginValidation -skipMacroValidation \
-  build | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-
-APP="$DERIVED/Build/Products/Release/$APP_NAME.app"
-[[ -d "$APP" ]] || { echo "✗ Build failed: $APP not found" >&2; exit 1; }
-
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
-
 IDENTITY="${SIGN_IDENTITY:-}"
 if [[ -z "$IDENTITY" ]]; then
   IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null \
     | sed -nE 's/.*"(Apple Development: [^"]+)".*/\1/p' | head -1)
   [[ -n "$IDENTITY" ]] || IDENTITY="-"
 fi
-echo "› Signing with: ${IDENTITY/#-/ad-hoc}"
-codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$APP"
-codesign --verify --strict "$APP"
+echo "› Building Release with ${IDENTITY/#-/ad-hoc}…"
+xcodebuild -project BeautifulTerm.xcodeproj -scheme BeautifulTerm -configuration Release \
+  -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64' \
+  -derivedDataPath "$DERIVED" -clonedSourcePackagesDirPath "$ROOT/build/SourcePackages" \
+  -disableAutomaticPackageResolution -skipPackagePluginValidation -skipMacroValidation \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" build \
+  | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+
+APP="$DERIVED/Build/Products/Release/$APP_NAME.app"
+VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
+lipo "$APP/Contents/MacOS/$APP_NAME" -verify_arch arm64 x86_64
+codesign --verify --strict --deep "$APP"
+[[ -d "$APP/Contents/Frameworks/Sparkle.framework" ]] || { echo "Missing updater framework" >&2; exit 1; }
 
 echo "› Packaging DMG…"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/$APP_NAME.app"
 ln -s /Applications "$STAGE/Applications"
+for notice in "$ROOT"/build/SourcePackages/checkouts/*/{LICENSE*,NOTICE*}(.N); do
+  printf '\n%s\n\n' "${notice:h:t}"
+  cat "$notice"
+done > "$STAGE/Third-Party Notices.txt"
 
 mkdir -p "$DIST"
 DMG="$DIST/BeautifulTerm-$VERSION.dmg"
-rm -f "$DMG"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
 hdiutil verify "$DMG" >/dev/null
 

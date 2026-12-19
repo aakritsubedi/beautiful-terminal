@@ -18,6 +18,13 @@ struct BeautifulTermApp: App {
         .modelContainer(for: [Host.self, Snippet.self, HistoryEntry.self])
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    app.openMainWindow?()
+                    Updates.shared.check()
+                }
+                .disabled(app.drawer != nil || app.showPalette)
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {
                     app.openMainWindow?()
@@ -96,6 +103,9 @@ struct BeautifulTermApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated { AppAppearance.apply(UserDefaults.standard.string(forKey: Preferences.Keys.appearance)) }
+        #if !DEBUG
+        MainActor.assumeIsolated { Updates.shared.start() }
+        #endif
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         #if DEBUG

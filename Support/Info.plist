@@ -3,6 +3,24 @@
 <plist version="1.0">
 <dict>
 	<!-- Merged with the generated Info.plist (GENERATE_INFOPLIST_FILE = YES). -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/aakritsubedi/beautiful-terminal/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>bYpDXHLymaxkAT8EZcx3n+1nQIYiM74scGx6T/dMlaw=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
