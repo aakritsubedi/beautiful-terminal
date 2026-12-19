@@ -1,0 +1,4480 @@
+{
+ "git": {
+  "name": "git",
+  "description": "Distributed version control",
+  "options": [
+   {
+    "name": [
+     "-C"
+    ],
+    "description": "Run as if started in <path>",
+    "args": {
+     "template": "folders"
+    },
+    "persistent": true
+   },
+   {
+    "name": [
+     "--version"
+    ],
+    "description": "Print git version"
+   },
+   {
+    "name": [
+     "--help"
+    ],
+    "description": "Show help"
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "status",
+    "description": "Show the working tree status",
+    "options": [
+     {
+      "name": [
+       "-s",
+       "--short"
+      ],
+      "description": "Short format"
+     },
+     {
+      "name": [
+       "-b",
+       "--branch"
+      ],
+      "description": "Show branch info"
+     }
+    ]
+   },
+   {
+    "name": "add",
+    "description": "Add file contents to the index",
+    "options": [
+     {
+      "name": [
+       "-A",
+       "--all"
+      ],
+      "description": "Add all changes"
+     },
+     {
+      "name": [
+       "-p",
+       "--patch"
+      ],
+      "description": "Interactively choose hunks"
+     },
+     {
+      "name": [
+       "-u",
+       "--update"
+      ],
+      "description": "Update tracked files"
+     }
+    ],
+    "args": {
+     "generator": "git-changed-files",
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "commit",
+    "description": "Record changes to the repository",
+    "options": [
+     {
+      "name": [
+       "-m",
+       "--message"
+      ],
+      "description": "Commit message",
+      "args": {
+       "name": "message"
+      }
+     },
+     {
+      "name": [
+       "-a",
+       "--all"
+      ],
+      "description": "Stage modified and deleted files"
+     },
+     {
+      "name": [
+       "--amend"
+      ],
+      "description": "Amend previous commit"
+     },
+     {
+      "name": [
+       "--no-verify"
+      ],
+      "description": "Skip hooks"
+     }
+    ]
+   },
+   {
+    "name": "checkout",
+    "description": "Switch branches or restore files",
+    "options": [
+     {
+      "name": [
+       "-b"
+      ],
+      "description": "Create and checkout a new branch",
+      "args": {
+       "name": "branch"
+      }
+     },
+     {
+      "name": [
+       "--"
+      ],
+      "description": "Treat following args as paths"
+     }
+    ],
+    "args": {
+     "generator": "git-branches",
+     "name": "branch"
+    }
+   },
+   {
+    "name": "switch",
+    "description": "Switch branches",
+    "options": [
+     {
+      "name": [
+       "-c",
+       "--create"
+      ],
+      "description": "Create a new branch",
+      "args": {
+       "name": "branch"
+      }
+     }
+    ],
+    "args": {
+     "generator": "git-branches",
+     "name": "branch"
+    }
+   },
+   {
+    "name": "branch",
+    "description": "List, create, or delete branches",
+    "options": [
+     {
+      "name": [
+       "-a",
+       "--all"
+      ],
+      "description": "List all branches"
+     },
+     {
+      "name": [
+       "-d",
+       "--delete"
+      ],
+      "description": "Delete a branch",
+      "args": {
+       "generator": "git-branches"
+      }
+     },
+     {
+      "name": [
+       "-D"
+      ],
+      "description": "Force delete",
+      "args": {
+       "generator": "git-branches"
+      }
+     },
+     {
+      "name": [
+       "-m",
+       "--move"
+      ],
+      "description": "Rename a branch"
+     }
+    ]
+   },
+   {
+    "name": "pull",
+    "description": "Fetch and integrate",
+    "options": [
+     {
+      "name": [
+       "--rebase"
+      ],
+      "description": "Rebase instead of merge"
+     },
+     {
+      "name": [
+       "--ff-only"
+      ],
+      "description": "Fast-forward only"
+     }
+    ],
+    "args": {
+     "generator": "git-remotes",
+     "name": "remote"
+    }
+   },
+   {
+    "name": "push",
+    "description": "Update remote refs",
+    "options": [
+     {
+      "name": [
+       "-u",
+       "--set-upstream"
+      ],
+      "description": "Set upstream"
+     },
+     {
+      "name": [
+       "-f",
+       "--force"
+      ],
+      "description": "Force push"
+     },
+     {
+      "name": [
+       "--force-with-lease"
+      ],
+      "description": "Safer force push"
+     },
+     {
+      "name": [
+       "--tags"
+      ],
+      "description": "Push tags"
+     }
+    ],
+    "args": {
+     "generator": "git-remotes",
+     "name": "remote"
+    }
+   },
+   {
+    "name": "fetch",
+    "description": "Download objects and refs",
+    "options": [
+     {
+      "name": [
+       "--all"
+      ],
+      "description": "Fetch all remotes"
+     },
+     {
+      "name": [
+       "-p",
+       "--prune"
+      ],
+      "description": "Prune deleted refs"
+     }
+    ],
+    "args": {
+     "generator": "git-remotes",
+     "name": "remote"
+    }
+   },
+   {
+    "name": "log",
+    "description": "Show commit logs",
+    "options": [
+     {
+      "name": [
+       "--oneline"
+      ],
+      "description": "One line per commit"
+     },
+     {
+      "name": [
+       "--graph"
+      ],
+      "description": "ASCII graph"
+     },
+     {
+      "name": [
+       "-n",
+       "--max-count"
+      ],
+      "description": "Limit commits",
+      "args": {
+       "name": "n"
+      }
+     },
+     {
+      "name": [
+       "--stat"
+      ],
+      "description": "Show diffstat"
+     }
+    ]
+   },
+   {
+    "name": "diff",
+    "description": "Show changes",
+    "options": [
+     {
+      "name": [
+       "--staged"
+      ],
+      "description": "Diff staged changes"
+     },
+     {
+      "name": [
+       "--stat"
+      ],
+      "description": "Diffstat only"
+     },
+     {
+      "name": [
+       "--name-only"
+      ],
+      "description": "Only names"
+     }
+    ],
+    "args": {
+     "generator": "git-changed-files",
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "merge",
+    "description": "Join histories",
+    "options": [
+     {
+      "name": [
+       "--no-ff"
+      ],
+      "description": "Always create merge commit"
+     },
+     {
+      "name": [
+       "--abort"
+      ],
+      "description": "Abort merge"
+     }
+    ],
+    "args": {
+     "generator": "git-branches",
+     "name": "branch"
+    }
+   },
+   {
+    "name": "rebase",
+    "description": "Reapply commits",
+    "options": [
+     {
+      "name": [
+       "-i",
+       "--interactive"
+      ],
+      "description": "Interactive rebase"
+     },
+     {
+      "name": [
+       "--continue"
+      ],
+      "description": "Continue"
+     },
+     {
+      "name": [
+       "--abort"
+      ],
+      "description": "Abort"
+     }
+    ],
+    "args": {
+     "generator": "git-branches",
+     "name": "branch"
+    }
+   },
+   {
+    "name": "stash",
+    "description": "Stash changes",
+    "subcommands": [
+     {
+      "name": "list",
+      "description": "List stashes"
+     },
+     {
+      "name": "pop",
+      "description": "Apply and drop"
+     },
+     {
+      "name": "apply",
+      "description": "Apply a stash"
+     },
+     {
+      "name": "drop",
+      "description": "Drop a stash"
+     },
+     {
+      "name": "show",
+      "description": "Show a stash"
+     }
+    ]
+   },
+   {
+    "name": "reset",
+    "description": "Reset HEAD",
+    "options": [
+     {
+      "name": [
+       "--hard"
+      ],
+      "description": "Discard changes"
+     },
+     {
+      "name": [
+       "--soft"
+      ],
+      "description": "Keep changes staged"
+     },
+     {
+      "name": [
+       "--mixed"
+      ],
+      "description": "Keep changes unstaged"
+     }
+    ]
+   },
+   {
+    "name": "restore",
+    "description": "Restore files",
+    "options": [
+     {
+      "name": [
+       "-S",
+       "--staged"
+      ],
+      "description": "Restore the index"
+     }
+    ],
+    "args": {
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "clone",
+    "description": "Clone a repository",
+    "options": [
+     {
+      "name": [
+       "--depth"
+      ],
+      "description": "Shallow clone",
+      "args": {
+       "name": "depth"
+      }
+     },
+     {
+      "name": [
+       "-b",
+       "--branch"
+      ],
+      "description": "Branch to checkout",
+      "args": {
+       "name": "branch"
+      }
+     }
+    ]
+   },
+   {
+    "name": "remote",
+    "description": "Manage remotes",
+    "options": [
+     {
+      "name": [
+       "-v",
+       "--verbose"
+      ],
+      "description": "Show URLs"
+     }
+    ],
+    "subcommands": [
+     {
+      "name": "add",
+      "description": "Add a remote"
+     },
+     {
+      "name": "remove",
+      "description": "Remove a remote",
+      "args": {
+       "generator": "git-remotes"
+      }
+     },
+     {
+      "name": "set-url",
+      "description": "Change URL",
+      "args": {
+       "generator": "git-remotes"
+      }
+     }
+    ]
+   },
+   {
+    "name": "tag",
+    "description": "Manage tags",
+    "options": [
+     {
+      "name": [
+       "-a",
+       "--annotate"
+      ],
+      "description": "Annotated tag"
+     },
+     {
+      "name": [
+       "-d",
+       "--delete"
+      ],
+      "description": "Delete tag",
+      "args": {
+       "generator": "git-tags"
+      }
+     }
+    ]
+   },
+   {
+    "name": "cherry-pick",
+    "description": "Apply commits"
+   },
+   {
+    "name": "show",
+    "description": "Show objects"
+   },
+   {
+    "name": "blame",
+    "description": "Show who changed lines",
+    "args": {
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "init",
+    "description": "Create an empty repository"
+   },
+   {
+    "name": "clean",
+    "description": "Remove untracked files",
+    "options": [
+     {
+      "name": [
+       "-f"
+      ],
+      "description": "Force"
+     },
+     {
+      "name": [
+       "-d"
+      ],
+      "description": "Directories"
+     },
+     {
+      "name": [
+       "-n"
+      ],
+      "description": "Dry run"
+     }
+    ]
+   }
+  ]
+ },
+ "docker": {
+  "name": "docker",
+  "description": "Container runtime",
+  "options": [
+   {
+    "name": [
+     "--context"
+    ],
+    "description": "Context to use",
+    "args": {
+     "name": "context"
+    },
+    "persistent": true
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "ps",
+    "description": "List containers",
+    "options": [
+     {
+      "name": [
+       "-a",
+       "--all"
+      ],
+      "description": "Show all containers"
+     },
+     {
+      "name": [
+       "-q",
+       "--quiet"
+      ],
+      "description": "Only IDs"
+     },
+     {
+      "name": [
+       "--format"
+      ],
+      "description": "Format output",
+      "args": {
+       "name": "format"
+      }
+     }
+    ]
+   },
+   {
+    "name": "logs",
+    "description": "Fetch container logs",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--follow"
+      ],
+      "description": "Follow output"
+     },
+     {
+      "name": [
+       "-n",
+       "--tail"
+      ],
+      "description": "Lines from end",
+      "args": {
+       "suggestions": [
+        "100",
+        "500",
+        "all"
+       ],
+       "name": "lines"
+      }
+     },
+     {
+      "name": [
+       "-t",
+       "--timestamps"
+      ],
+      "description": "Show timestamps"
+     },
+     {
+      "name": [
+       "--since"
+      ],
+      "description": "Since time",
+      "args": {
+       "name": "time"
+      }
+     }
+    ],
+    "args": {
+     "generator": "docker-containers",
+     "name": "container"
+    }
+   },
+   {
+    "name": "exec",
+    "description": "Run a command in a running container",
+    "options": [
+     {
+      "name": [
+       "-i",
+       "--interactive"
+      ],
+      "description": "Keep STDIN open"
+     },
+     {
+      "name": [
+       "-t",
+       "--tty"
+      ],
+      "description": "Allocate a TTY"
+     },
+     {
+      "name": [
+       "-it"
+      ],
+      "description": "Interactive TTY"
+     },
+     {
+      "name": [
+       "-u",
+       "--user"
+      ],
+      "description": "User",
+      "args": {
+       "name": "user"
+      }
+     },
+     {
+      "name": [
+       "-w",
+       "--workdir"
+      ],
+      "description": "Working dir",
+      "args": {
+       "name": "dir"
+      }
+     }
+    ],
+    "args": {
+     "generator": "docker-running",
+     "name": "container"
+    }
+   },
+   {
+    "name": "run",
+    "description": "Run a new container",
+    "options": [
+     {
+      "name": [
+       "-d",
+       "--detach"
+      ],
+      "description": "Run in background"
+     },
+     {
+      "name": [
+       "-it"
+      ],
+      "description": "Interactive TTY"
+     },
+     {
+      "name": [
+       "--rm"
+      ],
+      "description": "Remove when stopped"
+     },
+     {
+      "name": [
+       "-p",
+       "--publish"
+      ],
+      "description": "Publish port",
+      "args": {
+       "name": "host:container"
+      }
+     },
+     {
+      "name": [
+       "-v",
+       "--volume"
+      ],
+      "description": "Bind mount",
+      "args": {
+       "name": "src:dst"
+      }
+     },
+     {
+      "name": [
+       "-e",
+       "--env"
+      ],
+      "description": "Set env var",
+      "args": {
+       "name": "KEY=VALUE"
+      }
+     },
+     {
+      "name": [
+       "--name"
+      ],
+      "description": "Container name",
+      "args": {
+       "name": "name"
+      }
+     },
+     {
+      "name": [
+       "--network"
+      ],
+      "description": "Network",
+      "args": {
+       "generator": "docker-networks"
+      }
+     },
+     {
+      "name": [
+       "--restart"
+      ],
+      "description": "Restart policy",
+      "args": {
+       "suggestions": [
+        "no",
+        "always",
+        "unless-stopped",
+        "on-failure"
+       ]
+      }
+     }
+    ],
+    "args": {
+     "generator": "docker-images",
+     "name": "image"
+    }
+   },
+   {
+    "name": "start",
+    "description": "Start containers",
+    "args": {
+     "generator": "docker-containers",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "stop",
+    "description": "Stop containers",
+    "args": {
+     "generator": "docker-running",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "restart",
+    "description": "Restart containers",
+    "args": {
+     "generator": "docker-containers",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "rm",
+    "description": "Remove containers",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--force"
+      ],
+      "description": "Force removal"
+     }
+    ],
+    "args": {
+     "generator": "docker-containers",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "rmi",
+    "description": "Remove images",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--force"
+      ],
+      "description": "Force"
+     }
+    ],
+    "args": {
+     "generator": "docker-images",
+     "name": "image",
+     "variadic": true
+    }
+   },
+   {
+    "name": "images",
+    "description": "List images",
+    "options": [
+     {
+      "name": [
+       "-a",
+       "--all"
+      ],
+      "description": "Show all"
+     }
+    ]
+   },
+   {
+    "name": "pull",
+    "description": "Pull an image",
+    "args": {
+     "generator": "docker-images",
+     "name": "image"
+    }
+   },
+   {
+    "name": "push",
+    "description": "Push an image",
+    "args": {
+     "generator": "docker-images",
+     "name": "image"
+    }
+   },
+   {
+    "name": "build",
+    "description": "Build an image",
+    "options": [
+     {
+      "name": [
+       "-t",
+       "--tag"
+      ],
+      "description": "Name and tag",
+      "args": {
+       "name": "name:tag"
+      }
+     },
+     {
+      "name": [
+       "-f",
+       "--file"
+      ],
+      "description": "Dockerfile",
+      "args": {
+       "template": "filepaths"
+      }
+     },
+     {
+      "name": [
+       "--no-cache"
+      ],
+      "description": "Do not use cache"
+     }
+    ],
+    "args": {
+     "template": "folders"
+    }
+   },
+   {
+    "name": "inspect",
+    "description": "Low-level info",
+    "args": {
+     "generator": "docker-containers",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "stats",
+    "description": "Live resource usage",
+    "options": [
+     {
+      "name": [
+       "--no-stream"
+      ],
+      "description": "Single snapshot"
+     }
+    ],
+    "args": {
+     "generator": "docker-running",
+     "name": "container",
+     "variadic": true
+    }
+   },
+   {
+    "name": "top",
+    "description": "Running processes of a container",
+    "args": {
+     "generator": "docker-running",
+     "name": "container"
+    }
+   },
+   {
+    "name": "cp",
+    "description": "Copy files to/from a container",
+    "args": {
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "network",
+    "description": "Manage networks",
+    "subcommands": [
+     {
+      "name": "ls",
+      "description": "List networks"
+     },
+     {
+      "name": "inspect",
+      "description": "Inspect",
+      "args": {
+       "generator": "docker-networks"
+      }
+     },
+     {
+      "name": "create",
+      "description": "Create network"
+     },
+     {
+      "name": "rm",
+      "description": "Remove",
+      "args": {
+       "generator": "docker-networks"
+      }
+     }
+    ]
+   },
+   {
+    "name": "volume",
+    "description": "Manage volumes",
+    "subcommands": [
+     {
+      "name": "ls",
+      "description": "List volumes"
+     },
+     {
+      "name": "inspect",
+      "description": "Inspect",
+      "args": {
+       "generator": "docker-volumes"
+      }
+     },
+     {
+      "name": "rm",
+      "description": "Remove",
+      "args": {
+       "generator": "docker-volumes"
+      }
+     },
+     {
+      "name": "prune",
+      "description": "Remove unused"
+     }
+    ]
+   },
+   {
+    "name": "system",
+    "description": "Manage Docker",
+    "subcommands": [
+     {
+      "name": "df",
+      "description": "Disk usage"
+     },
+     {
+      "name": "prune",
+      "description": "Remove unused data",
+      "options": [
+       {
+        "name": [
+         "-a",
+         "--all"
+        ],
+        "description": "All unused images"
+       },
+       {
+        "name": [
+         "--volumes"
+        ],
+        "description": "Prune volumes"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "compose",
+    "description": "Docker Compose",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--file"
+      ],
+      "description": "Compose file",
+      "args": {
+       "template": "filepaths"
+      },
+      "persistent": true
+     }
+    ],
+    "subcommands": [
+     {
+      "name": "up",
+      "description": "Create and start",
+      "options": [
+       {
+        "name": [
+         "-d",
+         "--detach"
+        ],
+        "description": "Detached"
+       },
+       {
+        "name": [
+         "--build"
+        ],
+        "description": "Build images"
+       }
+      ]
+     },
+     {
+      "name": "down",
+      "description": "Stop and remove",
+      "options": [
+       {
+        "name": [
+         "-v",
+         "--volumes"
+        ],
+        "description": "Remove volumes"
+       }
+      ]
+     },
+     {
+      "name": "ps",
+      "description": "List"
+     },
+     {
+      "name": "logs",
+      "description": "View logs",
+      "options": [
+       {
+        "name": [
+         "-f",
+         "--follow"
+        ],
+        "description": "Follow"
+       },
+       {
+        "name": [
+         "--tail"
+        ],
+        "description": "Lines",
+        "args": {
+         "name": "n"
+        }
+       }
+      ]
+     },
+     {
+      "name": "restart",
+      "description": "Restart"
+     },
+     {
+      "name": "pull",
+      "description": "Pull images"
+     },
+     {
+      "name": "build",
+      "description": "Build"
+     },
+     {
+      "name": "exec",
+      "description": "Execute a command"
+     }
+    ]
+   }
+  ]
+ },
+ "docker-compose": {
+  "name": "docker-compose",
+  "description": "Docker Compose",
+  "options": [
+   {
+    "name": [
+     "-f",
+     "--file"
+    ],
+    "description": "Compose file",
+    "args": {
+     "template": "filepaths"
+    },
+    "persistent": true
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "up",
+    "description": "Create and start",
+    "options": [
+     {
+      "name": [
+       "-d",
+       "--detach"
+      ],
+      "description": "Detached"
+     },
+     {
+      "name": [
+       "--build"
+      ],
+      "description": "Build images"
+     }
+    ]
+   },
+   {
+    "name": "down",
+    "description": "Stop and remove",
+    "options": [
+     {
+      "name": [
+       "-v",
+       "--volumes"
+      ],
+      "description": "Remove volumes"
+     }
+    ]
+   },
+   {
+    "name": "ps",
+    "description": "List"
+   },
+   {
+    "name": "logs",
+    "description": "View logs",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--follow"
+      ],
+      "description": "Follow"
+     },
+     {
+      "name": [
+       "--tail"
+      ],
+      "description": "Lines",
+      "args": {
+       "name": "n"
+      }
+     }
+    ]
+   },
+   {
+    "name": "restart",
+    "description": "Restart"
+   },
+   {
+    "name": "pull",
+    "description": "Pull images"
+   },
+   {
+    "name": "build",
+    "description": "Build"
+   },
+   {
+    "name": "exec",
+    "description": "Execute a command"
+   }
+  ]
+ },
+ "systemctl": {
+  "name": "systemctl",
+  "description": "Control systemd services",
+  "options": [
+   {
+    "name": [
+     "--user"
+    ],
+    "description": "User service manager",
+    "persistent": true
+   },
+   {
+    "name": [
+     "--no-pager"
+    ],
+    "description": "Do not pipe into pager",
+    "persistent": true
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "status",
+    "description": "Show unit status",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "start",
+    "description": "Start units",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "stop",
+    "description": "Stop units",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "restart",
+    "description": "Restart units",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "reload",
+    "description": "Reload units",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "enable",
+    "description": "Enable at boot",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "disable",
+    "description": "Disable at boot",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "is-active",
+    "description": "Check active",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "is-enabled",
+    "description": "Check enabled",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "cat",
+    "description": "Show unit file",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "edit",
+    "description": "Edit unit",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "mask",
+    "description": "Mask unit",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "unmask",
+    "description": "Unmask unit",
+    "args": {
+     "generator": "systemd-services",
+     "name": "service",
+     "variadic": true
+    }
+   },
+   {
+    "name": "list-units",
+    "description": "List units",
+    "options": [
+     {
+      "name": [
+       "--type"
+      ],
+      "description": "Unit type",
+      "args": {
+       "suggestions": [
+        "service",
+        "timer",
+        "socket"
+       ]
+      }
+     },
+     {
+      "name": [
+       "--state"
+      ],
+      "description": "Filter state",
+      "args": {
+       "suggestions": [
+        "running",
+        "failed",
+        "active",
+        "inactive"
+       ]
+      }
+     },
+     {
+      "name": [
+       "-a",
+       "--all"
+      ],
+      "description": "Show all"
+     }
+    ]
+   },
+   {
+    "name": "list-timers",
+    "description": "List timers"
+   },
+   {
+    "name": "daemon-reload",
+    "description": "Reload systemd manager"
+   },
+   {
+    "name": "--failed",
+    "description": "Show failed units"
+   }
+  ]
+ },
+ "service": {
+  "name": "service",
+  "description": "Run a System V init script",
+  "args": {
+   "generator": "systemd-services",
+   "name": "service"
+  }
+ },
+ "journalctl": {
+  "name": "journalctl",
+  "description": "Query the systemd journal",
+  "options": [
+   {
+    "name": [
+     "-u",
+     "--unit"
+    ],
+    "description": "Show unit logs",
+    "args": {
+     "generator": "systemd-services",
+     "name": "unit"
+    }
+   },
+   {
+    "name": [
+     "-f",
+     "--follow"
+    ],
+    "description": "Follow"
+   },
+   {
+    "name": [
+     "-n",
+     "--lines"
+    ],
+    "description": "Lines",
+    "args": {
+     "suggestions": [
+      "50",
+      "100",
+      "500"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-e",
+     "--pager-end"
+    ],
+    "description": "Jump to end"
+   },
+   {
+    "name": [
+     "-p",
+     "--priority"
+    ],
+    "description": "Priority",
+    "args": {
+     "suggestions": [
+      "emerg",
+      "alert",
+      "crit",
+      "err",
+      "warning",
+      "notice",
+      "info",
+      "debug"
+     ]
+    }
+   },
+   {
+    "name": [
+     "--since"
+    ],
+    "description": "Since",
+    "args": {
+     "suggestions": [
+      "today",
+      "yesterday",
+      "1 hour ago",
+      "10 min ago"
+     ]
+    }
+   },
+   {
+    "name": [
+     "--until"
+    ],
+    "description": "Until",
+    "args": {
+     "name": "time"
+    }
+   },
+   {
+    "name": [
+     "-b",
+     "--boot"
+    ],
+    "description": "Current boot"
+   },
+   {
+    "name": [
+     "-x",
+     "--catalog"
+    ],
+    "description": "Explanations"
+   },
+   {
+    "name": [
+     "--no-pager"
+    ],
+    "description": "No pager"
+   },
+   {
+    "name": [
+     "--disk-usage"
+    ],
+    "description": "Journal disk usage"
+   }
+  ]
+ },
+ "kubectl": {
+  "name": "kubectl",
+  "description": "Kubernetes CLI",
+  "options": [
+   {
+    "name": [
+     "-n",
+     "--namespace"
+    ],
+    "description": "Namespace",
+    "args": {
+     "generator": "k8s-namespaces"
+    },
+    "persistent": true
+   },
+   {
+    "name": [
+     "--context"
+    ],
+    "description": "Context",
+    "args": {
+     "generator": "k8s-contexts"
+    },
+    "persistent": true
+   },
+   {
+    "name": [
+     "-A",
+     "--all-namespaces"
+    ],
+    "description": "All namespaces",
+    "persistent": true
+   },
+   {
+    "name": [
+     "-o",
+     "--output"
+    ],
+    "description": "Output format",
+    "args": {
+     "suggestions": [
+      "wide",
+      "yaml",
+      "json",
+      "name"
+     ]
+    },
+    "persistent": true
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "get",
+    "description": "Display resources",
+    "args": {
+     "suggestions": [
+      "pods",
+      "deployments",
+      "services",
+      "nodes",
+      "namespaces",
+      "ingress",
+      "configmaps",
+      "secrets",
+      "events",
+      "statefulsets",
+      "daemonsets",
+      "jobs",
+      "cronjobs",
+      "pvc"
+     ],
+     "name": "resource"
+    }
+   },
+   {
+    "name": "describe",
+    "description": "Show details",
+    "args": {
+     "suggestions": [
+      "pod",
+      "deployment",
+      "service",
+      "node",
+      "ingress"
+     ],
+     "name": "resource"
+    }
+   },
+   {
+    "name": "logs",
+    "description": "Print container logs",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--follow"
+      ],
+      "description": "Follow"
+     },
+     {
+      "name": [
+       "--tail"
+      ],
+      "description": "Lines",
+      "args": {
+       "name": "n"
+      }
+     },
+     {
+      "name": [
+       "-c",
+       "--container"
+      ],
+      "description": "Container",
+      "args": {
+       "name": "name"
+      }
+     },
+     {
+      "name": [
+       "-p",
+       "--previous"
+      ],
+      "description": "Previous instance"
+     }
+    ],
+    "args": {
+     "generator": "k8s-pods",
+     "name": "pod"
+    }
+   },
+   {
+    "name": "exec",
+    "description": "Execute in a container",
+    "options": [
+     {
+      "name": [
+       "-it"
+      ],
+      "description": "Interactive TTY"
+     },
+     {
+      "name": [
+       "-c",
+       "--container"
+      ],
+      "description": "Container",
+      "args": {
+       "name": "name"
+      }
+     }
+    ],
+    "args": {
+     "generator": "k8s-pods",
+     "name": "pod"
+    }
+   },
+   {
+    "name": "apply",
+    "description": "Apply configuration",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--filename"
+      ],
+      "description": "File",
+      "args": {
+       "template": "filepaths"
+      }
+     }
+    ]
+   },
+   {
+    "name": "delete",
+    "description": "Delete resources",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--filename"
+      ],
+      "description": "File",
+      "args": {
+       "template": "filepaths"
+      }
+     }
+    ]
+   },
+   {
+    "name": "rollout",
+    "description": "Manage rollouts",
+    "subcommands": [
+     {
+      "name": "status",
+      "description": "Rollout status"
+     },
+     {
+      "name": "restart",
+      "description": "Restart",
+      "args": {
+       "suggestions": [
+        "deployment/"
+       ],
+       "name": "resource"
+      }
+     },
+     {
+      "name": "undo",
+      "description": "Undo"
+     },
+     {
+      "name": "history",
+      "description": "History"
+     }
+    ]
+   },
+   {
+    "name": "scale",
+    "description": "Scale",
+    "options": [
+     {
+      "name": [
+       "--replicas"
+      ],
+      "description": "Replicas",
+      "args": {
+       "name": "n"
+      }
+     }
+    ]
+   },
+   {
+    "name": "port-forward",
+    "description": "Forward ports",
+    "args": {
+     "generator": "k8s-pods",
+     "name": "pod"
+    }
+   },
+   {
+    "name": "top",
+    "description": "Resource usage",
+    "subcommands": [
+     {
+      "name": "pods",
+      "description": "Pods"
+     },
+     {
+      "name": "nodes",
+      "description": "Nodes"
+     }
+    ]
+   },
+   {
+    "name": "config",
+    "description": "Modify kubeconfig",
+    "subcommands": [
+     {
+      "name": "get-contexts",
+      "description": "List contexts"
+     },
+     {
+      "name": "use-context",
+      "description": "Switch context",
+      "args": {
+       "generator": "k8s-contexts"
+      }
+     },
+     {
+      "name": "current-context",
+      "description": "Show current"
+     }
+    ]
+   }
+  ]
+ },
+ "apt": {
+  "name": "apt",
+  "description": "Debian package manager",
+  "subcommands": [
+   {
+    "name": "update",
+    "description": "Refresh package index"
+   },
+   {
+    "name": "upgrade",
+    "description": "Upgrade packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     }
+    ]
+   },
+   {
+    "name": "full-upgrade",
+    "description": "Upgrade with removals"
+   },
+   {
+    "name": "install",
+    "description": "Install packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     },
+     {
+      "name": [
+       "--no-install-recommends"
+      ],
+      "description": "Skip recommends"
+     }
+    ]
+   },
+   {
+    "name": "remove",
+    "description": "Remove packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     }
+    ],
+    "args": {
+     "generator": "apt-installed",
+     "name": "package",
+     "variadic": true
+    }
+   },
+   {
+    "name": "purge",
+    "description": "Remove with config",
+    "args": {
+     "generator": "apt-installed",
+     "name": "package",
+     "variadic": true
+    }
+   },
+   {
+    "name": "autoremove",
+    "description": "Remove unused"
+   },
+   {
+    "name": "search",
+    "description": "Search packages"
+   },
+   {
+    "name": "show",
+    "description": "Show package details"
+   },
+   {
+    "name": "list",
+    "description": "List packages",
+    "options": [
+     {
+      "name": [
+       "--installed"
+      ],
+      "description": "Installed only"
+     },
+     {
+      "name": [
+       "--upgradable"
+      ],
+      "description": "Upgradable only"
+     }
+    ]
+   }
+  ]
+ },
+ "apt-get": {
+  "name": "apt-get",
+  "description": "Debian package manager",
+  "subcommands": [
+   {
+    "name": "update",
+    "description": "Refresh package index"
+   },
+   {
+    "name": "upgrade",
+    "description": "Upgrade packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     }
+    ]
+   },
+   {
+    "name": "full-upgrade",
+    "description": "Upgrade with removals"
+   },
+   {
+    "name": "install",
+    "description": "Install packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     },
+     {
+      "name": [
+       "--no-install-recommends"
+      ],
+      "description": "Skip recommends"
+     }
+    ]
+   },
+   {
+    "name": "remove",
+    "description": "Remove packages",
+    "options": [
+     {
+      "name": [
+       "-y",
+       "--yes"
+      ],
+      "description": "Assume yes"
+     }
+    ],
+    "args": {
+     "generator": "apt-installed",
+     "name": "package",
+     "variadic": true
+    }
+   },
+   {
+    "name": "purge",
+    "description": "Remove with config",
+    "args": {
+     "generator": "apt-installed",
+     "name": "package",
+     "variadic": true
+    }
+   },
+   {
+    "name": "autoremove",
+    "description": "Remove unused"
+   },
+   {
+    "name": "search",
+    "description": "Search packages"
+   },
+   {
+    "name": "show",
+    "description": "Show package details"
+   },
+   {
+    "name": "list",
+    "description": "List packages",
+    "options": [
+     {
+      "name": [
+       "--installed"
+      ],
+      "description": "Installed only"
+     },
+     {
+      "name": [
+       "--upgradable"
+      ],
+      "description": "Upgradable only"
+     }
+    ]
+   }
+  ]
+ },
+ "yum": {
+  "name": "yum",
+  "description": "RPM package manager",
+  "subcommands": [
+   {
+    "name": "install"
+   },
+   {
+    "name": "update"
+   },
+   {
+    "name": "remove"
+   },
+   {
+    "name": "search"
+   },
+   {
+    "name": "info"
+   },
+   {
+    "name": "list"
+   },
+   {
+    "name": "clean"
+   }
+  ]
+ },
+ "dnf": {
+  "name": "dnf",
+  "description": "RPM package manager",
+  "subcommands": [
+   {
+    "name": "install"
+   },
+   {
+    "name": "update"
+   },
+   {
+    "name": "remove"
+   },
+   {
+    "name": "search"
+   },
+   {
+    "name": "info"
+   },
+   {
+    "name": "list"
+   },
+   {
+    "name": "clean"
+   }
+  ]
+ },
+ "npm": {
+  "name": "npm",
+  "description": "Node package manager",
+  "subcommands": [
+   {
+    "name": "install",
+    "description": "Install packages",
+    "options": [
+     {
+      "name": [
+       "-D",
+       "--save-dev"
+      ],
+      "description": "Dev dependency"
+     },
+     {
+      "name": [
+       "-g",
+       "--global"
+      ],
+      "description": "Global"
+     }
+    ]
+   },
+   {
+    "name": "ci",
+    "description": "Clean install"
+   },
+   {
+    "name": "run",
+    "description": "Run a script",
+    "args": {
+     "generator": "npm-scripts",
+     "name": "script"
+    }
+   },
+   {
+    "name": "start",
+    "description": "Run start script"
+   },
+   {
+    "name": "test",
+    "description": "Run tests"
+   },
+   {
+    "name": "build",
+    "description": "Run build"
+   },
+   {
+    "name": "uninstall",
+    "description": "Remove a package"
+   },
+   {
+    "name": "update",
+    "description": "Update packages"
+   },
+   {
+    "name": "outdated",
+    "description": "Check outdated"
+   },
+   {
+    "name": "ls",
+    "description": "List installed",
+    "options": [
+     {
+      "name": [
+       "--depth"
+      ],
+      "description": "Depth",
+      "args": {
+       "name": "n"
+      }
+     }
+    ]
+   },
+   {
+    "name": "audit",
+    "description": "Security audit"
+   }
+  ]
+ },
+ "yarn": {
+  "name": "yarn",
+  "description": "Yarn package manager",
+  "args": {
+   "generator": "npm-scripts",
+   "name": "script"
+  },
+  "subcommands": [
+   {
+    "name": "install",
+    "description": "Install"
+   },
+   {
+    "name": "add",
+    "description": "Add package",
+    "options": [
+     {
+      "name": [
+       "-D",
+       "--dev"
+      ],
+      "description": "Dev dependency"
+     }
+    ]
+   },
+   {
+    "name": "remove",
+    "description": "Remove package"
+   },
+   {
+    "name": "run",
+    "description": "Run script",
+    "args": {
+     "generator": "npm-scripts",
+     "name": "script"
+    }
+   },
+   {
+    "name": "build",
+    "description": "Build"
+   },
+   {
+    "name": "start",
+    "description": "Start"
+   }
+  ]
+ },
+ "pnpm": {
+  "name": "pnpm",
+  "description": "pnpm package manager",
+  "args": {
+   "generator": "npm-scripts",
+   "name": "script"
+  },
+  "subcommands": [
+   {
+    "name": "install",
+    "description": "Install"
+   },
+   {
+    "name": "add",
+    "description": "Add package",
+    "options": [
+     {
+      "name": [
+       "-D",
+       "--dev"
+      ],
+      "description": "Dev dependency"
+     }
+    ]
+   },
+   {
+    "name": "remove",
+    "description": "Remove package"
+   },
+   {
+    "name": "run",
+    "description": "Run script",
+    "args": {
+     "generator": "npm-scripts",
+     "name": "script"
+    }
+   },
+   {
+    "name": "build",
+    "description": "Build"
+   },
+   {
+    "name": "start",
+    "description": "Start"
+   }
+  ]
+ },
+ "pm2": {
+  "name": "pm2",
+  "description": "Node process manager",
+  "subcommands": [
+   {
+    "name": "list",
+    "description": "List processes"
+   },
+   {
+    "name": "logs",
+    "description": "Stream logs",
+    "options": [
+     {
+      "name": [
+       "--lines"
+      ],
+      "description": "Lines",
+      "args": {
+       "name": "n"
+      }
+     }
+    ],
+    "args": {
+     "generator": "pm2-apps",
+     "name": "app"
+    }
+   },
+   {
+    "name": "restart",
+    "description": "Restart",
+    "args": {
+     "generator": "pm2-apps",
+     "name": "app"
+    }
+   },
+   {
+    "name": "reload",
+    "description": "Zero-downtime reload",
+    "args": {
+     "generator": "pm2-apps",
+     "name": "app"
+    }
+   },
+   {
+    "name": "stop",
+    "description": "Stop",
+    "args": {
+     "generator": "pm2-apps",
+     "name": "app"
+    }
+   },
+   {
+    "name": "delete",
+    "description": "Delete",
+    "args": {
+     "generator": "pm2-apps",
+     "name": "app"
+    }
+   },
+   {
+    "name": "start",
+    "description": "Start an app",
+    "args": {
+     "template": "filepaths",
+     "variadic": true
+    }
+   },
+   {
+    "name": "monit",
+    "description": "Monitor"
+   },
+   {
+    "name": "save",
+    "description": "Save process list"
+   },
+   {
+    "name": "status",
+    "description": "Status"
+   }
+  ]
+ },
+ "cat": {
+  "name": "cat",
+  "description": "Concatenate files",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "less": {
+  "name": "less",
+  "description": "View file with pager",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "more": {
+  "name": "more",
+  "description": "View file",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "head": {
+  "name": "head",
+  "description": "First lines of a file",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  },
+  "options": [
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Lines",
+    "args": {
+     "suggestions": [
+      "10",
+      "20",
+      "50",
+      "100"
+     ]
+    }
+   }
+  ]
+ },
+ "vim": {
+  "name": "vim",
+  "description": "Vi IMproved",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "vi": {
+  "name": "vi",
+  "description": "Vi editor",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "nano": {
+  "name": "nano",
+  "description": "Nano editor",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "touch": {
+  "name": "touch",
+  "description": "Create files",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "stat": {
+  "name": "stat",
+  "description": "File status",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "file": {
+  "name": "file",
+  "description": "Determine file type",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "wc": {
+  "name": "wc",
+  "description": "Word count",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "sha256sum": {
+  "name": "sha256sum",
+  "description": "SHA-256 checksum",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "md5sum": {
+  "name": "md5sum",
+  "description": "MD5 checksum",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "source": {
+  "name": "source",
+  "description": "Run in current shell",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "bash": {
+  "name": "bash",
+  "description": "Run a bash script",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "sh": {
+  "name": "sh",
+  "description": "Run a shell script",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "python3": {
+  "name": "python3",
+  "description": "Python 3",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "node": {
+  "name": "node",
+  "description": "Node.js",
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "tail": {
+  "name": "tail",
+  "description": "Last lines of a file",
+  "options": [
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Follow appended data"
+   },
+   {
+    "name": [
+     "-F"
+    ],
+    "description": "Follow by name (retry)"
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Lines",
+    "args": {
+     "suggestions": [
+      "50",
+      "100",
+      "200",
+      "500"
+     ]
+    }
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "ls": {
+  "name": "ls",
+  "description": "List directory contents",
+  "options": [
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Long format"
+   },
+   {
+    "name": [
+     "-a"
+    ],
+    "description": "Include hidden"
+   },
+   {
+    "name": [
+     "-la"
+    ],
+    "description": "Long, include hidden"
+   },
+   {
+    "name": [
+     "-lah"
+    ],
+    "description": "Long, hidden, human sizes"
+   },
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Human-readable sizes"
+   },
+   {
+    "name": [
+     "-t"
+    ],
+    "description": "Sort by time"
+   },
+   {
+    "name": [
+     "-S"
+    ],
+    "description": "Sort by size"
+   },
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Reverse order"
+   },
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursive"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "ll": {
+  "name": "ll",
+  "description": "List directory contents",
+  "options": [
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Long format"
+   },
+   {
+    "name": [
+     "-a"
+    ],
+    "description": "Include hidden"
+   },
+   {
+    "name": [
+     "-la"
+    ],
+    "description": "Long, include hidden"
+   },
+   {
+    "name": [
+     "-lah"
+    ],
+    "description": "Long, hidden, human sizes"
+   },
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Human-readable sizes"
+   },
+   {
+    "name": [
+     "-t"
+    ],
+    "description": "Sort by time"
+   },
+   {
+    "name": [
+     "-S"
+    ],
+    "description": "Sort by size"
+   },
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Reverse order"
+   },
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursive"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "cd": {
+  "name": "cd",
+  "description": "Change directory",
+  "args": {
+   "template": "folders",
+   "suggestions": [
+    "~",
+    "-",
+    ".."
+   ]
+  }
+ },
+ "mkdir": {
+  "name": "mkdir",
+  "description": "Make directories",
+  "options": [
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "Create parents"
+   }
+  ],
+  "args": {
+   "template": "folders"
+  }
+ },
+ "rmdir": {
+  "name": "rmdir",
+  "description": "Remove empty directories",
+  "args": {
+   "template": "folders"
+  }
+ },
+ "rm": {
+  "name": "rm",
+  "description": "Remove files",
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursive"
+   },
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Force"
+   },
+   {
+    "name": [
+     "-rf"
+    ],
+    "description": "Recursive, force"
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Prompt"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "cp": {
+  "name": "cp",
+  "description": "Copy files",
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursive"
+   },
+   {
+    "name": [
+     "-a"
+    ],
+    "description": "Archive"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Verbose"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "mv": {
+  "name": "mv",
+  "description": "Move files",
+  "options": [
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Force"
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "No clobber"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Verbose"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "chmod": {
+  "name": "chmod",
+  "description": "Change mode",
+  "options": [
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursive"
+   }
+  ],
+  "args": {
+   "suggestions": [
+    "+x",
+    "644",
+    "755",
+    "600",
+    "700",
+    "u+x",
+    "go-w"
+   ],
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "chown": {
+  "name": "chown",
+  "description": "Change owner",
+  "options": [
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursive"
+   }
+  ],
+  "args": {
+   "generator": "users",
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "ln": {
+  "name": "ln",
+  "description": "Make links",
+  "options": [
+   {
+    "name": [
+     "-s"
+    ],
+    "description": "Symbolic"
+   },
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Force"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "find": {
+  "name": "find",
+  "description": "Search for files",
+  "options": [
+   {
+    "name": [
+     "-name"
+    ],
+    "description": "Name pattern",
+    "args": {
+     "name": "pattern"
+    }
+   },
+   {
+    "name": [
+     "-iname"
+    ],
+    "description": "Case-insensitive name",
+    "args": {
+     "name": "pattern"
+    }
+   },
+   {
+    "name": [
+     "-type"
+    ],
+    "description": "Type",
+    "args": {
+     "suggestions": [
+      "f",
+      "d",
+      "l"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-mtime"
+    ],
+    "description": "Modified days",
+    "args": {
+     "name": "n"
+    }
+   },
+   {
+    "name": [
+     "-size"
+    ],
+    "description": "Size",
+    "args": {
+     "suggestions": [
+      "+100M",
+      "+1G"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-maxdepth"
+    ],
+    "description": "Max depth",
+    "args": {
+     "name": "n"
+    }
+   },
+   {
+    "name": [
+     "-exec"
+    ],
+    "description": "Execute command"
+   },
+   {
+    "name": [
+     "-delete"
+    ],
+    "description": "Delete matches"
+   }
+  ],
+  "args": {
+   "template": "folders"
+  }
+ },
+ "grep": {
+  "name": "grep",
+  "description": "Search text",
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursive"
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Ignore case"
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Line numbers"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Invert match"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Files with matches"
+   },
+   {
+    "name": [
+     "-E"
+    ],
+    "description": "Extended regex"
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Count"
+   },
+   {
+    "name": [
+     "-w"
+    ],
+    "description": "Whole words"
+   },
+   {
+    "name": [
+     "--color=auto"
+    ],
+    "description": "Colorize"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "tar": {
+  "name": "tar",
+  "description": "Archive utility",
+  "options": [
+   {
+    "name": [
+     "-czf"
+    ],
+    "description": "Create gzip archive"
+   },
+   {
+    "name": [
+     "-xzf"
+    ],
+    "description": "Extract gzip archive"
+   },
+   {
+    "name": [
+     "-cf"
+    ],
+    "description": "Create archive"
+   },
+   {
+    "name": [
+     "-xf"
+    ],
+    "description": "Extract archive"
+   },
+   {
+    "name": [
+     "-tf"
+    ],
+    "description": "List archive"
+   },
+   {
+    "name": [
+     "-C"
+    ],
+    "description": "Change to dir",
+    "args": {
+     "template": "folders"
+    }
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Verbose"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "du": {
+  "name": "du",
+  "description": "Disk usage",
+  "options": [
+   {
+    "name": [
+     "-sh"
+    ],
+    "description": "Summary, human readable"
+   },
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Human readable"
+   },
+   {
+    "name": [
+     "-d"
+    ],
+    "description": "Max depth",
+    "args": {
+     "suggestions": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   {
+    "name": [
+     "--max-depth"
+    ],
+    "description": "Max depth",
+    "args": {
+     "suggestions": [
+      "1",
+      "2"
+     ]
+    }
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "df": {
+  "name": "df",
+  "description": "Filesystem disk space",
+  "options": [
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Human readable"
+   },
+   {
+    "name": [
+     "-T"
+    ],
+    "description": "Show type"
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Inodes"
+   }
+  ]
+ },
+ "free": {
+  "name": "free",
+  "description": "Memory usage",
+  "options": [
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Human readable"
+   },
+   {
+    "name": [
+     "-m"
+    ],
+    "description": "MiB"
+   },
+   {
+    "name": [
+     "-g"
+    ],
+    "description": "GiB"
+   }
+  ]
+ },
+ "ps": {
+  "name": "ps",
+  "description": "Process status",
+  "options": [
+   {
+    "name": [
+     "aux"
+    ],
+    "description": "All processes, user format"
+   },
+   {
+    "name": [
+     "-ef"
+    ],
+    "description": "All processes, full format"
+   },
+   {
+    "name": [
+     "-eo"
+    ],
+    "description": "Custom format",
+    "args": {
+     "name": "format"
+    }
+   },
+   {
+    "name": [
+     "--sort"
+    ],
+    "description": "Sort key",
+    "args": {
+     "suggestions": [
+      "-%cpu",
+      "-%mem",
+      "-rss"
+     ]
+    }
+   }
+  ]
+ },
+ "kill": {
+  "name": "kill",
+  "description": "Signal a process",
+  "options": [
+   {
+    "name": [
+     "-9"
+    ],
+    "description": "SIGKILL"
+   },
+   {
+    "name": [
+     "-15"
+    ],
+    "description": "SIGTERM"
+   },
+   {
+    "name": [
+     "-HUP"
+    ],
+    "description": "SIGHUP"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "List signals"
+   }
+  ],
+  "args": {
+   "generator": "processes",
+   "name": "pid",
+   "variadic": true
+  }
+ },
+ "pkill": {
+  "name": "pkill",
+  "description": "Signal processes by name",
+  "options": [
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Match full command"
+   },
+   {
+    "name": [
+     "-9"
+    ],
+    "description": "SIGKILL"
+   }
+  ]
+ },
+ "top": {
+  "name": "top",
+  "description": "Process monitor",
+  "options": [
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "User",
+    "args": {
+     "generator": "users"
+    }
+   },
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "PID",
+    "args": {
+     "generator": "processes"
+    }
+   }
+  ]
+ },
+ "htop": {
+  "name": "htop",
+  "description": "Interactive process viewer",
+  "options": [
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "User",
+    "args": {
+     "generator": "users"
+    }
+   }
+  ]
+ },
+ "ssh": {
+  "name": "ssh",
+  "description": "OpenSSH client",
+  "options": [
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "Port",
+    "args": {
+     "name": "port"
+    }
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Identity file",
+    "args": {
+     "template": "filepaths"
+    }
+   },
+   {
+    "name": [
+     "-L"
+    ],
+    "description": "Local forward",
+    "args": {
+     "name": "lport:host:rport"
+    }
+   },
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Remote forward",
+    "args": {
+     "name": "rport:host:lport"
+    }
+   },
+   {
+    "name": [
+     "-J"
+    ],
+    "description": "Jump host",
+    "args": {
+     "name": "host"
+    }
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Verbose"
+   },
+   {
+    "name": [
+     "-A"
+    ],
+    "description": "Agent forwarding"
+   }
+  ]
+ },
+ "scp": {
+  "name": "scp",
+  "description": "Secure copy",
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursive"
+   },
+   {
+    "name": [
+     "-P"
+    ],
+    "description": "Port",
+    "args": {
+     "name": "port"
+    }
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Identity file",
+    "args": {
+     "template": "filepaths"
+    }
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "rsync": {
+  "name": "rsync",
+  "description": "Remote sync",
+  "options": [
+   {
+    "name": [
+     "-avz"
+    ],
+    "description": "Archive, verbose, compress"
+   },
+   {
+    "name": [
+     "-a"
+    ],
+    "description": "Archive"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Verbose"
+   },
+   {
+    "name": [
+     "-z"
+    ],
+    "description": "Compress"
+   },
+   {
+    "name": [
+     "--delete"
+    ],
+    "description": "Delete extraneous"
+   },
+   {
+    "name": [
+     "--progress"
+    ],
+    "description": "Show progress"
+   },
+   {
+    "name": [
+     "-n",
+     "--dry-run"
+    ],
+    "description": "Dry run"
+   },
+   {
+    "name": [
+     "--exclude"
+    ],
+    "description": "Exclude pattern",
+    "args": {
+     "name": "pattern"
+    }
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "curl": {
+  "name": "curl",
+  "description": "Transfer a URL",
+  "options": [
+   {
+    "name": [
+     "-X",
+     "--request"
+    ],
+    "description": "Method",
+    "args": {
+     "suggestions": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-H",
+     "--header"
+    ],
+    "description": "Header",
+    "args": {
+     "suggestions": [
+      "Content-Type: application/json",
+      "Authorization: Bearer "
+     ]
+    }
+   },
+   {
+    "name": [
+     "-d",
+     "--data"
+    ],
+    "description": "Body",
+    "args": {
+     "name": "data"
+    }
+   },
+   {
+    "name": [
+     "-o",
+     "--output"
+    ],
+    "description": "Output file",
+    "args": {
+     "template": "filepaths"
+    }
+   },
+   {
+    "name": [
+     "-O",
+     "--remote-name"
+    ],
+    "description": "Save with remote name"
+   },
+   {
+    "name": [
+     "-L",
+     "--location"
+    ],
+    "description": "Follow redirects"
+   },
+   {
+    "name": [
+     "-s",
+     "--silent"
+    ],
+    "description": "Silent"
+   },
+   {
+    "name": [
+     "-I",
+     "--head"
+    ],
+    "description": "Headers only"
+   },
+   {
+    "name": [
+     "-v",
+     "--verbose"
+    ],
+    "description": "Verbose"
+   },
+   {
+    "name": [
+     "-k",
+     "--insecure"
+    ],
+    "description": "Skip TLS verify"
+   }
+  ]
+ },
+ "wget": {
+  "name": "wget",
+  "description": "Download files",
+  "options": [
+   {
+    "name": [
+     "-O"
+    ],
+    "description": "Output file",
+    "args": {
+     "template": "filepaths"
+    }
+   },
+   {
+    "name": [
+     "-q"
+    ],
+    "description": "Quiet"
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Continue"
+   }
+  ]
+ },
+ "psql": {
+  "name": "psql",
+  "description": "PostgreSQL client",
+  "options": [
+   {
+    "name": [
+     "-h",
+     "--host"
+    ],
+    "description": "Host",
+    "args": {
+     "suggestions": [
+      "localhost",
+      "127.0.0.1"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-p",
+     "--port"
+    ],
+    "description": "Port",
+    "args": {
+     "suggestions": [
+      "5432"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-U",
+     "--username"
+    ],
+    "description": "User",
+    "args": {
+     "suggestions": [
+      "postgres"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-d",
+     "--dbname"
+    ],
+    "description": "Database",
+    "args": {
+     "name": "database"
+    }
+   },
+   {
+    "name": [
+     "-c",
+     "--command"
+    ],
+    "description": "Run command",
+    "args": {
+     "name": "sql"
+    }
+   },
+   {
+    "name": [
+     "-f",
+     "--file"
+    ],
+    "description": "Run file",
+    "args": {
+     "template": "filepaths"
+    }
+   },
+   {
+    "name": [
+     "-l",
+     "--list"
+    ],
+    "description": "List databases"
+   }
+  ]
+ },
+ "mysql": {
+  "name": "mysql",
+  "description": "MySQL client",
+  "options": [
+   {
+    "name": [
+     "-h",
+     "--host"
+    ],
+    "description": "Host",
+    "args": {
+     "suggestions": [
+      "localhost",
+      "127.0.0.1"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-P",
+     "--port"
+    ],
+    "description": "Port",
+    "args": {
+     "suggestions": [
+      "3306"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-u",
+     "--user"
+    ],
+    "description": "User",
+    "args": {
+     "suggestions": [
+      "root"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-p",
+     "--password"
+    ],
+    "description": "Prompt for password"
+   },
+   {
+    "name": [
+     "-D",
+     "--database"
+    ],
+    "description": "Database",
+    "args": {
+     "name": "database"
+    }
+   },
+   {
+    "name": [
+     "-e",
+     "--execute"
+    ],
+    "description": "Execute",
+    "args": {
+     "name": "sql"
+    }
+   }
+  ]
+ },
+ "mysqldump": {
+  "name": "mysqldump",
+  "description": "MySQL backup",
+  "options": [
+   {
+    "name": [
+     "-u",
+     "--user"
+    ],
+    "description": "User",
+    "args": {
+     "suggestions": [
+      "root"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-p",
+     "--password"
+    ],
+    "description": "Prompt for password"
+   },
+   {
+    "name": [
+     "-h",
+     "--host"
+    ],
+    "description": "Host",
+    "args": {
+     "suggestions": [
+      "localhost"
+     ]
+    }
+   },
+   {
+    "name": [
+     "--single-transaction"
+    ],
+    "description": "Consistent snapshot"
+   },
+   {
+    "name": [
+     "--all-databases"
+    ],
+    "description": "All databases"
+   }
+  ]
+ },
+ "pg_dump": {
+  "name": "pg_dump",
+  "description": "PostgreSQL backup",
+  "options": [
+   {
+    "name": [
+     "-h",
+     "--host"
+    ],
+    "description": "Host"
+   },
+   {
+    "name": [
+     "-U",
+     "--username"
+    ],
+    "description": "User",
+    "args": {
+     "suggestions": [
+      "postgres"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-d",
+     "--dbname"
+    ],
+    "description": "Database"
+   },
+   {
+    "name": [
+     "-F",
+     "--format"
+    ],
+    "description": "Format",
+    "args": {
+     "suggestions": [
+      "c",
+      "p",
+      "t",
+      "d"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-f",
+     "--file"
+    ],
+    "description": "Output file",
+    "args": {
+     "template": "filepaths"
+    }
+   }
+  ]
+ },
+ "redis-cli": {
+  "name": "redis-cli",
+  "description": "Redis client",
+  "options": [
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Host",
+    "args": {
+     "suggestions": [
+      "127.0.0.1"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "Port",
+    "args": {
+     "suggestions": [
+      "6379"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-a"
+    ],
+    "description": "Password",
+    "args": {
+     "name": "password"
+    }
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Database number",
+    "args": {
+     "suggestions": [
+      "0",
+      "1"
+     ]
+    }
+   }
+  ]
+ },
+ "nginx": {
+  "name": "nginx",
+  "description": "Nginx web server",
+  "options": [
+   {
+    "name": [
+     "-t"
+    ],
+    "description": "Test configuration"
+   },
+   {
+    "name": [
+     "-T"
+    ],
+    "description": "Test and dump config"
+   },
+   {
+    "name": [
+     "-s"
+    ],
+    "description": "Send signal",
+    "args": {
+     "suggestions": [
+      "reload",
+      "stop",
+      "quit",
+      "reopen"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Config file",
+    "args": {
+     "template": "filepaths"
+    }
+   }
+  ]
+ },
+ "ufw": {
+  "name": "ufw",
+  "description": "Uncomplicated firewall",
+  "subcommands": [
+   {
+    "name": "status",
+    "description": "Show status",
+    "options": [
+     {
+      "name": [
+       "verbose"
+      ],
+      "description": "Verbose"
+     },
+     {
+      "name": [
+       "numbered"
+      ],
+      "description": "Numbered"
+     }
+    ]
+   },
+   {
+    "name": "enable",
+    "description": "Enable firewall"
+   },
+   {
+    "name": "disable",
+    "description": "Disable firewall"
+   },
+   {
+    "name": "allow",
+    "description": "Allow traffic",
+    "args": {
+     "suggestions": [
+      "ssh",
+      "http",
+      "https",
+      "22/tcp",
+      "80/tcp",
+      "443/tcp"
+     ]
+    }
+   },
+   {
+    "name": "deny",
+    "description": "Deny traffic"
+   },
+   {
+    "name": "delete",
+    "description": "Delete rule"
+   },
+   {
+    "name": "reload",
+    "description": "Reload"
+   }
+  ]
+ },
+ "crontab": {
+  "name": "crontab",
+  "description": "Manage cron jobs",
+  "options": [
+   {
+    "name": [
+     "-e"
+    ],
+    "description": "Edit"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "List"
+   },
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Remove"
+   },
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "User",
+    "args": {
+     "generator": "users"
+    }
+   }
+  ]
+ },
+ "sudo": {
+  "name": "sudo",
+  "description": "Execute as another user",
+  "options": [
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "User",
+    "args": {
+     "generator": "users"
+    }
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Login shell"
+   },
+   {
+    "name": [
+     "-s"
+    ],
+    "description": "Shell"
+   },
+   {
+    "name": [
+     "-E"
+    ],
+    "description": "Preserve env"
+   }
+  ]
+ },
+ "su": {
+  "name": "su",
+  "description": "Switch user",
+  "options": [
+   {
+    "name": [
+     "-"
+    ],
+    "description": "Login shell"
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Command"
+   }
+  ],
+  "args": {
+   "generator": "users",
+   "name": "user"
+  }
+ },
+ "useradd": {
+  "name": "useradd",
+  "description": "Create a user",
+  "options": [
+   {
+    "name": [
+     "-m"
+    ],
+    "description": "Create home"
+   },
+   {
+    "name": [
+     "-s"
+    ],
+    "description": "Shell",
+    "args": {
+     "suggestions": [
+      "/bin/bash",
+      "/bin/zsh",
+      "/usr/sbin/nologin"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-G"
+    ],
+    "description": "Groups",
+    "args": {
+     "generator": "groups"
+    }
+   }
+  ]
+ },
+ "usermod": {
+  "name": "usermod",
+  "description": "Modify a user",
+  "options": [
+   {
+    "name": [
+     "-aG"
+    ],
+    "description": "Append to groups",
+    "args": {
+     "generator": "groups"
+    }
+   },
+   {
+    "name": [
+     "-s"
+    ],
+    "description": "Shell",
+    "args": {
+     "suggestions": [
+      "/bin/bash",
+      "/bin/zsh"
+     ]
+    }
+   }
+  ],
+  "args": {
+   "generator": "users",
+   "name": "user"
+  }
+ },
+ "passwd": {
+  "name": "passwd",
+  "description": "Change password",
+  "args": {
+   "generator": "users",
+   "name": "user"
+  }
+ },
+ "ping": {
+  "name": "ping",
+  "description": "Send ICMP echo",
+  "options": [
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Count",
+    "args": {
+     "suggestions": [
+      "4",
+      "10"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Interval",
+    "args": {
+     "name": "seconds"
+    }
+   }
+  ]
+ },
+ "ss": {
+  "name": "ss",
+  "description": "Socket statistics",
+  "options": [
+   {
+    "name": [
+     "-tulpn"
+    ],
+    "description": "Listening TCP/UDP with processes"
+   },
+   {
+    "name": [
+     "-t"
+    ],
+    "description": "TCP"
+   },
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "UDP"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Listening"
+   },
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "Processes"
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Numeric"
+   }
+  ]
+ },
+ "netstat": {
+  "name": "netstat",
+  "description": "Network statistics",
+  "options": [
+   {
+    "name": [
+     "-tulpn"
+    ],
+    "description": "Listening TCP/UDP with processes"
+   }
+  ]
+ },
+ "ip": {
+  "name": "ip",
+  "description": "Network configuration",
+  "subcommands": [
+   {
+    "name": "addr",
+    "description": "Addresses",
+    "subcommands": [
+     {
+      "name": "show",
+      "description": "Show"
+     }
+    ]
+   },
+   {
+    "name": "route",
+    "description": "Routes"
+   },
+   {
+    "name": "link",
+    "description": "Links"
+   }
+  ]
+ },
+ "lsof": {
+  "name": "lsof",
+  "description": "List open files",
+  "options": [
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Internet files",
+    "args": {
+     "suggestions": [
+      ":80",
+      ":443",
+      ":22"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "PID",
+    "args": {
+     "generator": "processes"
+    }
+   },
+   {
+    "name": [
+     "-u"
+    ],
+    "description": "User",
+    "args": {
+     "generator": "users"
+    }
+   }
+  ]
+ },
+ "export": {
+  "name": "export",
+  "description": "Set environment variable",
+  "args": {
+   "generator": "env-vars",
+   "name": "name"
+  }
+ },
+ "echo": {
+  "name": "echo",
+  "description": "Print text"
+ },
+ "history": {
+  "name": "history",
+  "description": "Command history"
+ },
+ "clear": {
+  "name": "clear",
+  "description": "Clear the screen"
+ },
+ "exit": {
+  "name": "exit",
+  "description": "Exit the shell"
+ },
+ "uptime": {
+  "name": "uptime",
+  "description": "System uptime"
+ },
+ "whoami": {
+  "name": "whoami",
+  "description": "Current user"
+ },
+ "reboot": {
+  "name": "reboot",
+  "description": "Reboot the machine"
+ },
+ "shutdown": {
+  "name": "shutdown",
+  "description": "Power off",
+  "options": [
+   {
+    "name": [
+     "-h"
+    ],
+    "description": "Halt"
+   },
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Reboot"
+   }
+  ],
+  "args": {
+   "suggestions": [
+    "now",
+    "+5"
+   ]
+  }
+ },
+ "unzip": {
+  "name": "unzip",
+  "description": "Extract zip",
+  "options": [
+   {
+    "name": [
+     "-d"
+    ],
+    "description": "Destination",
+    "args": {
+     "template": "folders"
+    }
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "List contents"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "zip": {
+  "name": "zip",
+  "description": "Create zip",
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursive"
+   }
+  ],
+  "args": {
+   "template": "filepaths",
+   "variadic": true
+  }
+ },
+ "certbot": {
+  "name": "certbot",
+  "description": "Let's Encrypt client",
+  "options": [
+   {
+    "name": [
+     "--nginx"
+    ],
+    "description": "Nginx plugin"
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "certificates",
+    "description": "List certificates"
+   },
+   {
+    "name": "renew",
+    "description": "Renew",
+    "options": [
+     {
+      "name": [
+       "--dry-run"
+      ],
+      "description": "Test run"
+     }
+    ]
+   },
+   {
+    "name": "certonly",
+    "description": "Obtain certificate",
+    "options": [
+     {
+      "name": [
+       "--nginx"
+      ],
+      "description": "Use nginx"
+     },
+     {
+      "name": [
+       "-d"
+      ],
+      "description": "Domain",
+      "args": {
+       "name": "domain"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "make": {
+  "name": "make",
+  "description": "Build with Makefile",
+  "options": [
+   {
+    "name": [
+     "-j"
+    ],
+    "description": "Jobs",
+    "args": {
+     "suggestions": [
+      "2",
+      "4",
+      "8"
+     ]
+    }
+   },
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Makefile",
+    "args": {
+     "template": "filepaths"
+    }
+   }
+  ]
+ }
+}
