@@ -50,6 +50,7 @@ struct SidebarPanel: View {
 private struct SidebarView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var modelContext
+    @Query private var savedGroups: [ServerGroup]
     @Query(sort: [SortDescriptor(\Host.name)]) private var hosts: [Host]
     @Binding var search: String
     @State private var hostToDelete: Host?
@@ -64,12 +65,7 @@ private struct SidebarView: View {
     }
 
     private var groups: [(String, [Host])] {
-        let grouped = Dictionary(grouping: filtered) { $0.group?.isEmpty == false ? $0.group! : "Servers" }
-        return grouped.sorted { a, b in
-            if a.key == "Servers" { return false }
-            if b.key == "Servers" { return true }
-            return a.key < b.key
-        }
+        ServerGroup.sections(savedGroups, hosts: filtered, search: search)
     }
 
     var body: some View {
@@ -102,6 +98,7 @@ private struct SidebarView: View {
 
             ForEach(groups, id: \.0) { group, items in
                 Section {
+                    if items.isEmpty { Text("No hosts").foregroundStyle(.secondary) }
                     ForEach(items) { host in
                         HostRow(host: host, isOpen: app.sessions.contains { !$0.isLocal && $0.host.id == host.id && $0.state.isConnected })
                             .frame(minHeight: SidebarLayout.contentHeight)
@@ -113,13 +110,14 @@ private struct SidebarView: View {
                                 Button("Open in New Tab") { app.open(host) }
                                 Divider()
                                 Button("Edit…") { app.drawer = .host(host) }
+                                MoveHostMenu(host: host)
                                 Button("Duplicate") { duplicate(host) }
                                 Divider()
                                 Button("Delete…", role: .destructive) { hostToDelete = host }
                             }
                     }
                 } header: {
-                    heading(group)
+                    heading(group.isEmpty ? "Ungrouped" : group)
                 }
             }
         }
@@ -151,6 +149,7 @@ private struct SidebarView: View {
             HStack(spacing: 0) {
                 Menu {
                     Button("New Host…") { app.drawer = .host(nil) }
+                    Button("New Group…") { app.newGroup = NewGroupRequest() }
                     Button("Import from ~/.ssh/config…") { app.showImport = true }
                 } label: {
                     HStack(spacing: 6) {
@@ -169,6 +168,12 @@ private struct SidebarView: View {
                 .fixedSize()
                 .help("New host (⇧⌘N). Hold for import.")
                 Spacer(minLength: 0)
+                Button { app.newGroup = NewGroupRequest() } label: {
+                    Image(systemName: "folder.badge.plus").frame(width: SidebarLayout.rowHeight)
+                }
+                .buttonStyle(SidebarFooterButtonStyle())
+                .help("New Group")
+                .accessibilityLabel("New Group")
                 Button { app.drawer = .settings } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 13))

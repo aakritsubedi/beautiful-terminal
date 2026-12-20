@@ -15,7 +15,7 @@ struct BeautifulTermApp: App {
                 .frame(minWidth: 980, minHeight: 620)
         }
         .defaultSize(width: 1380, height: 860)
-        .modelContainer(for: [Host.self, Snippet.self, HistoryEntry.self])
+        .modelContainer(for: [Host.self, ServerGroup.self, Snippet.self, HistoryEntry.self])
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands {
             CommandGroup(after: .appInfo) {
@@ -60,9 +60,12 @@ struct BeautifulTermApp: App {
                 Button("Command Palette") { app.showPalette.toggle() }
                     .disabled(app.editingHost)
                     .keyboardShortcut("k", modifiers: .command)
-                Button("Find…") { session?.showFindBar() }
-                    .keyboardShortcut("f", modifiers: .command)
-                    .disabled(session == nil)
+                Button("Find…") {
+                    if app.selection == .snippets { app.snippetSearchRequest += 1 }
+                    else { session?.showFindBar() }
+                }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(session == nil && app.selection != .snippets)
                 Button("Clear Scrollback") { session?.clearScrollback() }
                     .keyboardShortcut("k", modifiers: [.command, .option])
                     .disabled(session == nil)

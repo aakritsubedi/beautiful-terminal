@@ -4,7 +4,7 @@ A native macOS terminal and SSH client with Fig-style autocomplete, command snip
 
 **[Download Beautiful Term for macOS](https://github.com/aakritsubedi/beautiful-terminal/releases/latest)** · Apple silicon and Intel · macOS 15 or later
 
-Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.2.1 is development-signed and has not been notarized. macOS may block the first launch.
+Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.2.2 is development-signed and has not been notarized. macOS may block the first launch.
 
 ## Updates
 
@@ -68,6 +68,10 @@ Click the server readings below the terminal to toggle the compact inspector. On
 Values are shell-quoted unless marked raw. Text that isn't a valid variable, such as docker's `{{json .}}`, is left untouched. The last values used are remembered per host.
 
 Example: `PGPASSWORD={{!password}} psql -h {{host:localhost}} -U {{user:postgres}} -d {{database}}`
+
+## Organizing servers
+
+Choose **Hosts → New Group** or click the folder-plus button in the sidebar. Name the group and select any hosts to move into it. You can also create an empty group and add servers later. Right-click a server and choose **Move to Group** to change its group, create one, or remove it from its group. Removing a server from a group keeps it under **Ungrouped**.
 
 ## Using it as your terminal
 

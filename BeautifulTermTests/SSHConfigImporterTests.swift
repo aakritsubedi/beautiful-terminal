@@ -1,3 +1,4 @@
+import SwiftData
 import Foundation
 import Testing
 @testable import BeautifulTerm
@@ -56,5 +57,44 @@ struct SSHConfigImporterTests {
         try "Host included\n  HostName 1.2.3.4\n".write(to: dir.appendingPathComponent("conf.d/a.conf"), atomically: true, encoding: .utf8)
         let e = SSHConfigImporter.parse("Include conf.d/*.conf\nHost main\n  HostName 5.6.7.8", baseDir: dir.path)
         #expect(Set(e.map(\.alias)) == ["included", "main"])
+    }
+}
+
+@Suite("Server groups")
+struct ServerGroupTests {
+    @Test func savedAndLegacyGroups() throws {
+        let container = try ModelContainer(for: ServerGroup.self, Host.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = ModelContext(container)
+        context.insert(ServerGroup("Team"))
+        let host = Host(name: "Demo server", hostname: "localhost", username: "me", group: "Development")
+        context.insert(host)
+        try context.save()
+        let saved = try ModelContext(container).fetch(FetchDescriptor<ServerGroup>())
+        let names = ServerGroup.names(saved, hosts: [host])
+        #expect(names == ["Development", "Team"])
+        #expect(ServerGroup.match("team", in: names) == "Team")
+        host.group = "Team"
+        #expect(ServerGroup.sections(saved, hosts: [host], search: "").first?.1.count == 1)
+        host.group = nil
+        let sections = ServerGroup.sections(saved, hosts: [host], search: "")
+        #expect(sections.map { $0.0 } == ["Team", ""])
+        #expect(sections.first?.1.isEmpty == true)
+        #expect(ServerGroup.sections(saved, hosts: [], search: "other").isEmpty)
+        #expect(!host.isUnmodifiedSample)
+    }
+
+    @Test func sampleCleanupPreservesCustomHosts() {
+        for (name, color) in [("Production API", HostColor.red), ("Postgres primary", .purple), ("Staging", .orange)] {
+            let host = Host(name: name, hostname: name.lowercased().replacingOccurrences(of: " ", with: "-") + ".example.com",
+                            username: "deploy", authMethod: .key, keyPath: "~/.ssh/id_ed25519",
+                            group: name == "Staging" ? "Development" : "Production", colorName: color.rawValue)
+            #expect(host.isUnmodifiedSample)
+            host.notes = "Keep"
+            #expect(!host.isUnmodifiedSample)
+            host.notes = nil
+            host.hostname = "myserver.local"
+            #expect(!host.isUnmodifiedSample)
+        }
     }
 }

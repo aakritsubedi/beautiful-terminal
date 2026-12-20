@@ -64,6 +64,25 @@ final class SnippetForm {
         if let first = opts.first, !opts.contains(values[v.name] ?? "") { values[v.name] = first }
     }
 
+    enum PreviewAction: Equatable { case run, insert, cancel }
+
+    // A preview with no fields keeps the shell as first responder.
+    func previewAction(for code: UInt16, modifiers: NSEvent.ModifierFlags) -> PreviewAction? {
+        guard fields.isEmpty else { return nil }
+        if code == KeyCode.escape { return .cancel }
+        guard KeyCode.isReturn(code) else { return nil }
+        return modifiers.contains(.option) ? .insert : .run
+    }
+
+    func perform(_ action: PreviewAction, in session: TerminalSession) {
+        guard session.snippetForm === self else { return }
+        switch action {
+        case .run: complete(in: session, execute: true)
+        case .insert: complete(in: session, execute: false)
+        case .cancel: cancel(in: session)
+        }
+    }
+
     /// Return: move on, or run once the last field is done.
     func advanceOrRun(in session: TerminalSession) {
         if focus < fields.count - 1 {
@@ -105,6 +124,7 @@ final class SnippetForm {
 ///     $ psql -h localhost -d app
 ///     enter next  •  tab next  •  shift+tab previous  •  esc cancel
 struct SnippetInlineForm: View {
+    @Environment(AppState.self) private var app
     @Bindable var form: SnippetForm
     let session: TerminalSession
     let style: TermStyle
@@ -123,7 +143,12 @@ struct SnippetInlineForm: View {
         .frame(maxWidth: 720, alignment: .leading)
         .onAppear {
             // Let the panel land before taking focus from the terminal.
-            DispatchQueue.main.async { focused = form.fields.isEmpty ? nil : form.focus }
+            DispatchQueue.main.async {
+                guard session.snippetForm === form, app.activeSession === session,
+                      !app.showPalette, app.drawer == nil else { return }
+                if form.fields.isEmpty { session.focusTerminal() }
+                else { focused = form.focus }
+            }
         }
         .onChange(of: form.focus) { _, new in focused = new }
         .onChange(of: focused) { old, new in
@@ -227,7 +252,13 @@ struct SnippetInlineForm: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            KeyHints(hints: hints, style: style)
+            if form.fields.isEmpty {
+                TermAction(key: "enter", label: "run", style: style) { form.perform(.run, in: session) }
+                TermAction(key: "⌥enter", label: "insert", style: style) { form.perform(.insert, in: session) }
+                TermAction(key: "esc", label: "cancel", style: style) { form.perform(.cancel, in: session) }
+            } else {
+                KeyHints(hints: hints, style: style)
+            }
             if form.fields.contains(where: \.isSecret) {
                 Button { form.rememberSecrets.toggle() } label: {
                     HStack(spacing: 5) {
@@ -255,9 +286,16 @@ struct SnippetInlineForm: View {
     }
 
     private func handleKey(_ code: UInt16, _ mods: NSEvent.ModifierFlags) -> Bool {
-        // Keys typed in the terminal itself (if the user clicked back into it) are left alone.
-        guard session.snippetForm === form,
-              !(session.terminalView.window?.firstResponder === session.terminalView) else { return false }
+        guard session.snippetForm === form, app.activeSession === session,
+              app.mode(for: session) == .terminal, !app.showPalette, app.drawer == nil else { return false }
+        let terminalFocused = session.terminalView.window?.firstResponder === session.terminalView
+        if form.fields.isEmpty {
+            guard terminalFocused, let action = form.previewAction(for: code, modifiers: mods) else { return false }
+            form.perform(action, in: session)
+            return true
+        }
+        // Clicking back into the shell leaves forms with editable fields alone.
+        guard !terminalFocused else { return false }
         switch code {
         case KeyCode.tab:
             if mods.contains(.shift) { form.previous() } else { form.next() }

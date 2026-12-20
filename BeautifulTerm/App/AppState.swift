@@ -56,7 +56,9 @@ final class AppState {
     /// Text to start the palette with.
     @ObservationIgnored var paletteSeed: String?
     var showImport = false
+    var newGroup: NewGroupRequest?
     var snippetRun: SnippetRunRequest?
+    var snippetSearchRequest = 0
     var toast: Toast?
 
     @ObservationIgnored var modelContext: ModelContext?
@@ -356,6 +358,17 @@ final class AppState {
 
     func seedDefaultsIfNeeded() {
         guard let ctx = modelContext else { return }
+        let cleanupKey = "removedSampleHosts.v1"
+        if !UserDefaults.standard.bool(forKey: cleanupKey) {
+            do {
+                let hosts = try ctx.fetch(FetchDescriptor<Host>())
+                for host in hosts where host.isUnmodifiedSample { ctx.delete(host) }
+                try ctx.save()
+                UserDefaults.standard.set(true, forKey: cleanupKey)
+            } catch {
+                show(Toast(style: .failure, title: "Couldn’t remove sample hosts", detail: error.localizedDescription))
+            }
+        }
         let key = "didSeedSnippets.v1"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         for s in DefaultSnippets.all {
@@ -388,7 +401,7 @@ final class AppState {
         withAnimation(.spring(duration: 0.3)) { self.toast = toast }
         let id = toast.id
         Task {
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: .seconds(toast.style == .success ? 2 : 3.5))
             if self.toast?.id == id { withAnimation(.easeOut(duration: 0.25)) { self.toast = nil } }
         }
     }

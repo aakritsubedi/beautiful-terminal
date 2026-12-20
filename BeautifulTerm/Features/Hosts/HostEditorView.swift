@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct HostEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AppState.self) private var app
+    @Query private var savedGroups: [ServerGroup]
     @Query private var allHosts: [Host]
 
     let host: Host?
@@ -54,7 +55,7 @@ struct HostEditorView: View {
     }
 
     private var existingGroups: [String] {
-        Array(Set(allHosts.compactMap { $0.group }.filter { !$0.isEmpty })).sorted()
+        ServerGroup.names(savedGroups, hosts: allHosts)
     }
 
     private var hostColor: Color { (HostColor(rawValue: colorName) ?? .blue).color }
@@ -105,7 +106,7 @@ struct HostEditorView: View {
                 }
 
                 Section("Server") {
-                    TextField("Name", text: $name, prompt: Text(hostname.isEmpty ? "Production API" : hostname))
+                    TextField("Name", text: $name, prompt: Text(hostname.isEmpty ? "My server" : hostname))
                         .focused($focus, equals: .name)
                     TextField("Address", text: $hostname, prompt: Text("203.0.113.10 or api.example.com"))
                         .focused($focus, equals: .hostname)
@@ -161,7 +162,7 @@ struct HostEditorView: View {
                                         Divider()
                                         Button("None") { group = "" }
                                     }
-                                } label: { EmptyView() }
+                                } label: { Image(systemName: "folder") }
                                     .menuStyle(.button)
                                     .fixedSize()
                             }
@@ -392,7 +393,11 @@ struct HostEditorView: View {
         target.username = user
         target.authMethod = authMethod
         target.keyPath = authMethod == .key ? keyPath : nil
-        target.group = group.trimmingCharacters(in: .whitespaces).isEmpty ? nil : group.trimmingCharacters(in: .whitespaces)
+        let trimmedGroup = group.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.group = trimmedGroup.isEmpty ? nil : ServerGroup.match(trimmedGroup, in: existingGroups) ?? trimmedGroup
+        if let name = target.group, !savedGroups.contains(where: { $0.name == name }) {
+            modelContext.insert(ServerGroup(name))
+        }
         target.tags = tagList
         target.colorName = colorName
         target.defaultDirectory = defaultDirectory.isEmpty ? nil : defaultDirectory

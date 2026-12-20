@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import BeautifulTerm
 
@@ -78,5 +79,68 @@ struct TemplateParserTests {
         let t = TemplateParser.parse("echo {{oops")
         #expect(t.variables.isEmpty)
         #expect(SnippetRenderer.render(t, values: [:]) == "echo {{oops")
+    }
+}
+
+@Suite("Inline snippet preview")
+@MainActor
+struct SnippetPreviewTests {
+    @Test func shortcutsWithoutFields() {
+        let form = SnippetForm(snippet: Snippet(name: "Test", command: "echo hello"), host: .local)
+        #expect(form.previewAction(for: KeyCode.returnKey, modifiers: []) == .run)
+        #expect(form.previewAction(for: KeyCode.enter, modifiers: [.option]) == .insert)
+        #expect(form.previewAction(for: KeyCode.escape, modifiers: []) == .cancel)
+        #expect(form.previewAction(for: KeyCode.tab, modifiers: []) == nil)
+    }
+
+    @Test func editableFieldsKeepTheirOwnReturnHandling() {
+        let form = SnippetForm(snippet: Snippet(name: "Test", command: "echo {{text}}"), host: .local)
+        #expect(form.previewAction(for: KeyCode.returnKey, modifiers: []) == nil)
+    }
+
+    @Test func typingInShellDismissesPreview() {
+        let session = TerminalSession(host: .local, theme: .slate, fontSize: 13)
+        defer { session.tearDown() }
+        let snippet = Snippet(name: "Test", command: "echo hello")
+        let form = SnippetForm(snippet: snippet, host: session.host)
+        session.snippetForm = form
+        session.sendText("pwd")
+        #expect(session.snippetForm == nil)
+        form.perform(.run, in: session)
+        #expect(snippet.useCount == 0)
+    }
+}
+
+extension SnippetPreviewTests {
+    @Test func returnWithTerminalFocused() async throws {
+        let app = AppState()
+        let session = TerminalSession(local: .init(), theme: .slate, fontSize: 13)
+        app.sessions = [session]
+        app.selection = .session(session.id)
+        let snippet = Snippet(name: "Test", command: "echo hello")
+        let form = SnippetForm(snippet: snippet, host: session.host)
+        session.snippetForm = form
+        let content = ZStack {
+            TerminalContainerView(session: session)
+            SnippetInlineForm(form: form, session: session, style: TermStyle(theme: .slate, fontSize: 13))
+        }.environment(app)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        defer {
+            window.contentView = nil
+            session.tearDown()
+            UserDefaults.standard.removeObject(forKey: "snippetValues.\(snippet.id.uuidString).\(session.host.id.uuidString)")
+        }
+        window.contentView = NSHostingView(rootView: content)
+        window.contentView?.layoutSubtreeIfNeeded()
+        await Task.yield()
+        session.focusTerminal()
+        try #require(window.firstResponder === session.terminalView)
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: KeyCode.returnKey))
+        NSApp.sendEvent(event)
+        #expect(session.snippetForm == nil)
+        #expect(snippet.useCount == 1)
     }
 }

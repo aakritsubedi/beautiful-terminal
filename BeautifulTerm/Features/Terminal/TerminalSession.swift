@@ -600,6 +600,8 @@ final class TerminalSession: Identifiable {
 
     /// All user input (keys, paste, accepted suggestions, snippets) flows through here.
     func handleUserInput(_ bytes: [UInt8]) {
+        // Once the user resumes typing, Return must submit their line, never a pending preview.
+        if snippetForm?.fields.isEmpty == true, !bytes.isEmpty { snippetForm = nil }
         guard let shell else { return }
         if heldInput != nil {
             heldInput! += bytes
@@ -807,6 +809,9 @@ final class TerminalSession: Identifiable {
         guard let window = terminalView.window, window.windowNumber == windowNumber,
               window.firstResponder === terminalView else { return false }
         let mods = flags.intersection(.deviceIndependentFlagsMask)
+
+        // Hidden autocomplete suggestions must not intercept preview shortcuts.
+        guard snippetForm == nil else { return false }
 
         // Ctrl+Space: summon suggestions.
         if keyCode == 49, mods == .control {

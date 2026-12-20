@@ -67,7 +67,7 @@ struct RootView: View {
                         .keyboardShortcut("s", modifiers: [.command, .control])
                 }
             }
-            if let session = app.activeSession, app.mode(for: session) == .terminal {
+            if showsStatusBar, let session = app.activeSession {
                 TerminalStatusBar(session: session, theme: theme)
                     .id(session.id)
             }
@@ -90,15 +90,19 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast = app.toast {
-                ToastView(toast: toast)
-                    .padding(.bottom, 22)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                ToastView(toast: toast, theme: theme)
+                    .id(toast.id)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, showsStatusBar ? 40 : 16)
+                    .allowsHitTesting(false)
+                    .transition(reduceMotion ? .opacity : .offset(y: 8).combined(with: .opacity))
             }
         }
         .animation(.spring(duration: 0.22), value: app.showPalette)
         .onChange(of: appearance) { AppAppearance.apply(appearance) }
         // "Automatic" terminal themes follow light and dark mode.
         .onChange(of: colorScheme) { app.applyPreferences() }
+        .sheet(item: $app.newGroup) { request in NewGroupSheet(selected: request.selected) }
         .sheet(isPresented: $app.showImport) {
             ImportSSHConfigSheet()
         }
@@ -117,6 +121,11 @@ struct RootView: View {
         }
     }
 
+    private var showsStatusBar: Bool {
+        guard let session = app.activeSession else { return false }
+        return app.mode(for: session) == .terminal
+    }
+
     @ViewBuilder
     private func drawerContent(_ drawer: AppState.Drawer) -> some View {
         switch drawer {
@@ -129,7 +138,7 @@ struct RootView: View {
     private var detail: some View {
         switch app.selection {
         case .snippets:
-            SnippetLibraryView()
+            SnippetLibraryView(theme: theme)
         case .session(let id):
             if let session = app.sessions.first(where: { $0.id == id }) {
                 // Keep the strip mounted while the terminal changes underneath it.
@@ -151,40 +160,63 @@ struct RootView: View {
 
 struct ToastView: View {
     let toast: Toast
+    let theme: TerminalTheme
+    private var style: TermStyle { TermStyle(theme: theme, fontSize: 13) }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(toast.title).font(.callout.weight(.semibold))
-                if let d = toast.detail, !d.isEmpty {
-                    Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 23, height: 23)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityHidden(true)
+            if toast.style == .success, let detail = toast.detail, !detail.isEmpty {
+                title
+                Rectangle().fill(style.border).frame(width: 1, height: 14)
+                Text(detail)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(style.fg.opacity(0.8))
+                    .lineLimit(1).truncationMode(.middle)
+                    .layoutPriority(-1)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    title
+                    if let detail = toast.detail, !detail.isEmpty {
+                        Text(detail).font(.system(size: 12))
+                            .foregroundStyle(style.fg.opacity(0.8)).lineLimit(3)
+                    }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .frame(maxWidth: 520)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline.opacity(0.7), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+        .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 8)
+        .background(theme.swiftUIChrome, in: shape)
+        .overlay(shape.strokeBorder(tint.opacity(0.28), lineWidth: 1))
+        .shadow(color: .black.opacity(theme.isDark ? 0.24 : 0.12), radius: 8, y: 3)
+        // Limit long messages without stretching the visible background.
+        .frame(maxWidth: 460)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: some View {
+        Text(toast.title).font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(style.fg).lineLimit(2)
     }
 
     private var symbol: String {
         switch toast.style {
-        case .success: "checkmark.circle.fill"
-        case .failure: "exclamationmark.triangle.fill"
-        case .info: "info.circle.fill"
+        case .success: "checkmark"
+        case .failure: "exclamationmark.triangle"
+        case .info: "info"
         }
     }
 
-    private var color: Color {
+    private var tint: Color {
         switch toast.style {
-        case .success: Theme.success
-        case .failure: Theme.danger
-        case .info: Theme.accent
+        case .success: style.green
+        case .failure: style.red
+        case .info: style.accent
         }
     }
 }

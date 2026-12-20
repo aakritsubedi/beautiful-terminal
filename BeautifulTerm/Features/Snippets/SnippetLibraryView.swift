@@ -1,306 +1,411 @@
 import SwiftUI
 import SwiftData
 
+private extension Snippet {
+    var directory: String {
+        let value = folder?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? "General" : value
+    }
+}
+
 struct SnippetLibraryView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var modelContext
     @Query(sort: [SortDescriptor(\Snippet.name)]) private var snippets: [Snippet]
     @Query(sort: [SortDescriptor(\Host.name)]) private var hosts: [Host]
-    @State private var selection: Snippet.ID?
+    @State private var selection: UUID?
     @State private var search = ""
+    @State private var starred = false
+    @State private var pendingDelete: Snippet?
+    @FocusState private var searching: Bool
+    @FocusState private var browsing: Bool
+    let theme: TerminalTheme
 
-    private var filtered: [Snippet] {
-        guard !search.isEmpty else { return snippets }
-        return snippets.filter {
-            $0.name.localizedCaseInsensitiveContains(search) || $0.command.localizedCaseInsensitiveContains(search)
-                || ($0.folder ?? "").localizedCaseInsensitiveContains(search)
-        }
-    }
-
+    private var style: TermStyle { TermStyle(theme: theme, fontSize: 13) }
     private var folders: [(String, [Snippet])] {
-        Dictionary(grouping: filtered) { $0.folder?.isEmpty == false ? $0.folder! : "General" }
-            .sorted { $0.key < $1.key }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = snippets.filter { item in
+            (!starred || item.isFavorite) && (query.isEmpty ||
+                [item.name, item.command, item.directory, item.detail ?? ""].contains {
+                    $0.localizedCaseInsensitiveContains(query)
+                })
+        }
+        return Dictionary(grouping: matches, by: \.directory).sorted { $0.key < $1.key }
     }
 
     var body: some View {
+        let groups = folders
+        let items = groups.flatMap { $0.1 }
+        let selected = items.first { $0.id == selection } ?? items.first
         HSplitView {
             VStack(spacing: 0) {
-                HStack {
-                    SearchField(text: $search, prompt: "Search snippets")
-                    Spacer()
-                    Button {
-                        let s = Snippet(name: "New snippet", command: "echo {{message:hello}}", folder: "General")
-                        modelContext.insert(s)
-                        try? modelContext.save()
-                        selection = s.id
-                        app.refreshSnippetRefs()
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .help("New snippet")
-                }
-                .padding(12)
-                List(selection: $selection) {
-                    ForEach(folders, id: \.0) { folder, items in
-                        Section(folder) {
-                            ForEach(items) { s in
-                                SnippetListRow(snippet: s).tag(s.id)
-                                    .contextMenu {
-                                        Button("Run…") { app.run(s) }
-                                        Button("Duplicate") { duplicate(s) }
-                                        Divider()
-                                        Button("Delete", role: .destructive) { delete(s) }
+                searchBar
+                Rectangle().fill(style.border).frame(height: 1)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(groups, id: \.0) { folder, entries in
+                                HStack(spacing: 7) {
+                                    Image(systemName: "folder")
+                                    Text(folder).lineLimit(1)
+                                    Spacer()
+                                    Text("\(entries.count)").foregroundStyle(style.dim)
+                                }
+                                .font(style.small.weight(.semibold))
+                                .foregroundStyle(style.accent)
+                                .padding(.horizontal, 10).padding(.top, 15).padding(.bottom, 5)
+                                ForEach(entries) { item in
+                                    Button { selection = item.id; browsing = true } label: {
+                                        SnippetListRow(snippet: item, selected: selected?.id == item.id, style: style)
                                     }
+                                    .buttonStyle(.plain)
+                                    .contextMenu { actions(item) }
+                                    .id(item.id)
+                                }
                             }
+                        }
+                        .padding(.horizontal, 9).padding(.bottom, 14)
+                    }
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($browsing)
+                    .onChange(of: selected?.id, initial: true) { _, id in
+                        selection = id
+                        if let id { proxy.scrollTo(id) }
+                    }
+                }
+                HStack {
+                    Text("\(items.count) \(items.count == 1 ? "snippet" : "snippets")")
+                        .font(style.small).foregroundStyle(style.dim)
+                    Spacer()
+                    Button { insert(Snippet(name: "New snippet", command: "echo {{message:hello}}")) } label: {
+                        Label("New snippet", systemImage: "plus").font(style.small.weight(.semibold))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(style.green)
+                }
+                .padding(15).background(style.fg.opacity(0.04))
+            }
+            .frame(minWidth: 248, idealWidth: 302, maxWidth: 370)
+            .background(Color.black.opacity(theme.isDark ? 0.14 : 0.035))
+            .onKeyPress(.downArrow) { move(1, in: items, from: selected) }
+            .onKeyPress(.upArrow) { move(-1, in: items, from: selected) }
+
+            Group {
+                if let selected {
+                    SnippetEditorView(snippet: selected, hosts: hosts, style: style)
+                        .id(selected.id)
+                } else {
+                    VStack(spacing: 12) {
+                        Text("❯ _").font(.system(size: 26, design: .monospaced)).foregroundStyle(style.green)
+                        Text(snippets.isEmpty ? "Create your first snippet" : "No matching snippets").font(.headline)
+                        if !snippets.isEmpty {
+                            Button("Clear filters") { search = ""; starred = false }
                         }
                     }
                 }
-                .listStyle(.inset)
             }
-            .frame(minWidth: 280, idealWidth: 320, maxWidth: 420)
+            .frame(minWidth: 398, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(style.background)
+        .foregroundStyle(style.fg)
+        .environment(\.colorScheme, theme.isDark ? .dark : .light)
+        .navigationTitle("Snippets")
+        .onChange(of: app.snippetSearchRequest) { searching = true }
+        .alert("Delete snippet?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { item in
+            Button("Delete", role: .destructive) {
+                modelContext.delete(item)
+                try? modelContext.save()
+                app.refreshSnippetRefs()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.name) }
+    }
 
-            Group {
-                if let id = selection, let snippet = snippets.first(where: { $0.id == id }) {
-                    SnippetEditorView(snippet: snippet, hosts: hosts)
-                        .id(snippet.id)
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(style.dim)
+                TextField("Search snippets", text: $search)
+                    .textFieldStyle(.plain).font(style.font).focused($searching)
+                    .onExitCommand { search = ""; browsing = true }
+                    .onSubmit { browsing = true }
+                if search.isEmpty {
+                    Button("⌘F") { searching = true }
+                        .font(style.small).foregroundStyle(style.dim)
                 } else {
-                    ContentUnavailableView {
-                        Label("Snippets", systemImage: "curlybraces.square")
-                    } description: {
-                        Text("Save commands with `{{variables}}`. When you run one, you'll be asked to fill in the values.")
-                    } actions: {
-                        Button("Learn the syntax") { selection = snippets.first?.id }
-                    }
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .help("Clear search")
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            .padding(9)
+            .background(style.fg.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(searching ? style.accent : style.border))
+            Button { starred.toggle() } label: {
+                Image(systemName: starred ? "star.fill" : "star")
+                    .foregroundStyle(starred ? style.focus : style.dim).frame(width: 24)
+            }
+            .help(starred ? "Show all snippets" : "Show favorites")
         }
-        .navigationTitle("Snippets")
-        .onAppear { if selection == nil { selection = snippets.first?.id } }
+        .buttonStyle(.plain).padding(13)
     }
 
-    private func duplicate(_ s: Snippet) {
-        let copy = Snippet(name: s.name + " copy", command: s.command, detail: s.detail, tags: s.tags, folder: s.folder, hostID: s.hostID)
-        modelContext.insert(copy)
-        try? modelContext.save()
-        selection = copy.id
-        app.refreshSnippetRefs()
+    private func move(_ step: Int, in items: [Snippet], from current: Snippet?) -> KeyPress.Result {
+        guard let i = items.firstIndex(where: { $0.id == current?.id }) else { return .ignored }
+        selection = items[min(max(i + step, 0), items.count - 1)].id
+        return .handled
     }
 
-    private func delete(_ s: Snippet) {
-        if selection == s.id { selection = nil }
-        modelContext.delete(s)
+    @ViewBuilder private func actions(_ item: Snippet) -> some View {
+        Button("Run…") { app.run(item) }
+        Button(item.isFavorite ? "Remove from favorites" : "Add to favorites") { item.isFavorite.toggle() }
+        Button("Duplicate") {
+            insert(Snippet(name: item.name + " copy", command: item.command, detail: item.detail,
+                           tags: item.tags, folder: item.folder, hostID: item.hostID))
+        }
+        Divider()
+        Button("Delete…", role: .destructive) { pendingDelete = item }
+    }
+
+    private func insert(_ item: Snippet) {
+        modelContext.insert(item)
         try? modelContext.save()
+        search = ""
+        starred = false
+        searching = false
+        selection = item.id
         app.refreshSnippetRefs()
     }
 }
 
 private struct SnippetListRow: View {
     let snippet: Snippet
+    let selected: Bool
+    let style: TermStyle
+    @State private var hovering = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(snippet.name).font(.body.weight(.medium)).lineLimit(1)
-                if snippet.hostID != nil {
-                    Image(systemName: "server.rack").font(.caption2).foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Text(selected ? "❯" : "$").font(style.bold).foregroundStyle(selected ? style.green : style.dim)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(snippet.name.isEmpty ? "Untitled" : snippet.name).font(.body.weight(.medium))
+                    if snippet.hostID != nil { Image(systemName: "server.rack").font(.caption) }
+                    Spacer(minLength: 0)
+                    if snippet.isFavorite { Image(systemName: "star.fill").foregroundStyle(style.focus).font(.caption) }
                 }
+                Text(snippet.command).font(style.small).foregroundStyle(style.fg.opacity(0.64))
             }
-            Text(snippet.command).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(.vertical, 3)
+        .lineLimit(1).padding(.horizontal, 10).padding(.vertical, 8)
+        .background(selected ? style.green.opacity(0.12) : style.fg.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-struct SnippetEditorView: View {
+private struct SnippetEditorView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var modelContext
     @Bindable var snippet: Snippet
     let hosts: [Host]
+    let style: TermStyle
+    @State private var help = false
+    @FocusState private var editing: Bool
 
     var body: some View {
-        let template = TemplateParser.parse(snippet.command)
+        let template = snippet.template
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center, spacing: 16) {
-                    TextField("Name", text: $snippet.name, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 22, weight: .semibold))
-                        .lineLimit(1...3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                    Button {
-                        app.run(snippet)
-                    } label: {
-                        Label("Run", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(app.activeSession == nil && app.sessions.isEmpty)
-                    .help(app.sessions.isEmpty ? "Open a session first" : "Fill in variables and run")
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    fieldLabel("Command")
-                    TextEditor(text: $snippet.command)
-                        .font(.system(size: 13, design: .monospaced))
-                        .scrollContentBackground(.hidden)
-                        .padding(10)
-                        .frame(minHeight: 90)
-                        .background(Color(nsColor: TerminalTheme.current.background), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .foregroundStyle(Color(nsColor: TerminalTheme.current.foreground))
-                    TemplatePreview(template: template)
-                }
-
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                command(template)
                 if !template.variables.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        fieldLabel("Variables")
-                        FlowLayout(spacing: 6) {
-                            ForEach(template.variables) { v in VariableChip(variable: v) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        caption("Variables").padding(.bottom, 6)
+                        ForEach(template.variables) { variable in
+                            VariableRow(value: variable, style: style)
+                            Rectangle().fill(style.border).frame(height: 1)
                         }
                     }
                 }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    fieldLabel("Description")
-                    TextField("What does this do?", text: Binding(get: { snippet.detail ?? "" }, set: { snippet.detail = $0.isEmpty ? nil : $0 }), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        fieldLabel("Folder")
-                        TextField("General", text: Binding(get: { snippet.folder ?? "" }, set: { snippet.folder = $0.isEmpty ? nil : $0 }))
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        fieldLabel("Available on")
-                        Picker("", selection: $snippet.hostID) {
-                            Text("All hosts").tag(UUID?.none)
-                            ForEach(hosts) { h in Text(h.name).tag(Optional(h.id)) }
-                        }
-                        .labelsHidden()
-                    }
-                }
-
-                SyntaxHelp()
+                organization
             }
-            .padding(24)
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(24).frame(maxWidth: .infinity)
         }
         .onChange(of: snippet.command) { app.refreshSnippetRefs() }
         .onChange(of: snippet.name) { app.refreshSnippetRefs() }
+        .onChange(of: snippet.hostID) { app.refreshSnippetRefs() }
         .onDisappear { try? modelContext.save() }
     }
 
-    private func fieldLabel(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(size: 10.5, weight: .semibold)).tracking(0.6).foregroundStyle(.secondary)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("~/snippets/").foregroundStyle(style.dim) + Text(snippet.directory).foregroundStyle(style.accent)
+                Spacer()
+                Button { snippet.isFavorite.toggle() } label: {
+                    Image(systemName: snippet.isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(snippet.isFavorite ? style.focus : style.dim)
+                        .frame(width: 26, height: 26)
+                }
+                .help(snippet.isFavorite ? "Remove from favorites" : "Add to favorites")
+                Button { app.run(snippet) } label: {
+                    Label(app.sessions.isEmpty ? "Preview" : "Run…", systemImage: app.sessions.isEmpty ? "eye" : "play.fill")
+                        .font(style.font.weight(.semibold)).foregroundStyle(style.background)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(style.green, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .disabled(snippet.command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help(app.sessions.isEmpty ? "Fill in variables and copy" : "Review in terminal before running")
+            }
+            .buttonStyle(.plain).font(style.font).lineLimit(1)
+            TextField("Snippet name", text: $snippet.name, axis: .vertical)
+                .font(.system(size: 23, weight: .semibold)).lineLimit(1...3)
+            TextField("Add a description", text: Binding(get: { snippet.detail ?? "" },
+                set: { snippet.detail = $0.isEmpty ? nil : $0 }), axis: .vertical)
+                .foregroundStyle(style.fg.opacity(0.72)).font(.system(size: 14))
+        }
+        .textFieldStyle(.plain)
     }
-}
 
-/// Renders the template with variables as coloured tokens.
-struct TemplatePreview: View {
-    let template: Template
+    private func command(_ template: Template) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16) {
+                caption("Command")
+                Spacer()
+                Button { help.toggle() } label: { Label("Syntax", systemImage: "curlybraces") }
+                    .popover(isPresented: $help) { SyntaxHelp(style: style) }
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(snippet.command, forType: .string)
+                    app.show(Toast(style: .success, title: "Template copied"))
+                } label: { Label("Copy", systemImage: "doc.on.doc") }
+                .help("Copy the template with placeholders")
+            }
+            .font(style.small).buttonStyle(.plain).foregroundStyle(style.accent)
+            .padding(.horizontal, 15).padding(.vertical, 11)
+            .background(style.fg.opacity(0.05))
+            HStack(alignment: .top, spacing: 6) {
+                Text("❯").foregroundStyle(style.green).bold()
+                TextEditor(text: $snippet.command)
+                    .scrollContentBackground(.hidden).focused($editing)
+                    .frame(height: CGFloat(min(12, max(4, snippet.command.components(separatedBy: "\n").count + 1))) * 19)
+                    .accessibilityLabel("Command template")
+            }
+            .font(.system(size: 14, design: .monospaced))
+            .padding(15)
+            if !template.variables.isEmpty {
+                Rectangle().fill(style.border).frame(height: 1)
+                VStack(alignment: .leading, spacing: 8) {
+                    caption("Preview")
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("$").foregroundStyle(style.green)
+                        preview(template).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }.font(style.font)
+                }.padding(15)
+            }
+        }
+        .background(Color.black.opacity(style.theme.isDark ? 0.18 : 0.035))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(editing ? style.accent : style.border))
+    }
 
-    var body: some View {
-        template.segments.reduce(Text("")) { acc, seg in
-            switch seg {
-            case .literal(let s):
-                return acc + Text(s).foregroundColor(.secondary)
+    private func preview(_ template: Template) -> Text {
+        template.segments.reduce(Text("")) { acc, segment in
+            switch segment {
+            case .literal(let text): return acc + Text(text)
             case .variable(let v):
-                return acc + Text(" \(v.isSecret ? "🔒 " : "")\(v.name) ")
-                    .foregroundColor(v.isBuiltin ? Theme.success : Theme.accent)
-                    .fontWeight(.semibold)
+                let initial = v.defaultValue.map { v.isRaw || v.isBuiltin ? $0 : SnippetRenderer.shellQuote($0) }
+                let token = v.isSecret ? "••••" : initial ?? "<\(v.name)>"
+                return acc + Text(token).foregroundColor(v.defaultValue == nil ? style.focus : style.accent)
             }
         }
-        .font(.system(size: 12, design: .monospaced))
-        .textSelection(.enabled)
+    }
+
+    private var organization: some View {
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 9) {
+                caption("Folder")
+                HStack {
+                    Image(systemName: "folder").foregroundStyle(style.accent)
+                    TextField("General", text: Binding(get: { snippet.folder ?? "" },
+                        set: { snippet.folder = $0.isEmpty ? nil : $0 })).textFieldStyle(.plain)
+                }
+                .padding(10).background(style.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 9) {
+                caption("Available on")
+                Picker("Available on", selection: $snippet.hostID) {
+                    Text("All hosts").tag(UUID?.none)
+                    ForEach(hosts) { host in Text(host.name).tag(Optional(host.id)) }
+                }
+                .labelsHidden().buttonStyle(.borderless).tint(style.fg)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .padding(.horizontal, 10).background(style.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+            }
+        }.font(style.font)
+    }
+
+    private func caption(_ title: String) -> some View {
+        Text(title.uppercased()).font(style.small.weight(.semibold)).tracking(1).foregroundStyle(style.fg.opacity(0.68))
     }
 }
 
-private struct VariableChip: View {
-    let variable: TemplateVariable
+private struct VariableRow: View {
+    let value: TemplateVariable
+    let style: TermStyle
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 10, weight: .semibold))
-            Text(variable.name).font(.caption.monospaced().weight(.medium))
-            if let d = variable.defaultValue, !variable.isSecret {
-                Text("= \(d)").font(.caption.monospaced()).foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            Image(systemName: value.isSecret ? "lock" : value.isBuiltin ? "server.rack" : "curlybraces")
+                .frame(width: 16).foregroundStyle(style.dim)
+            Text(value.name).foregroundStyle(style.accent)
+            if value.isRaw { Text("raw").foregroundStyle(style.focus) }
+            Spacer(minLength: 6)
+            if value.isBuiltin {
+                Text("From host").foregroundStyle(style.dim)
+            } else if value.isSecret {
+                Text("Secret").foregroundStyle(style.focus)
+            } else if !value.choices.isEmpty {
+                Text(value.choices.joined(separator: "  ·  "))
+            } else if let initial = value.defaultValue {
+                Text("default").font(style.small).foregroundStyle(style.dim)
+                Text(initial)
+            } else {
+                Text("Required").foregroundStyle(style.focus)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.14), in: Capsule())
-        .foregroundStyle(color)
-    }
-
-    private var icon: String {
-        if variable.isBuiltin { return "server.rack" }
-        if variable.isSecret { return "lock.fill" }
-        if !variable.choices.isEmpty { return "list.bullet" }
-        return "character.cursor.ibeam"
-    }
-
-    private var color: Color {
-        if variable.isBuiltin { return Theme.success }
-        if variable.isSecret { return Theme.warning }
-        return Theme.accent
+        .font(style.font).padding(.vertical, 10)
     }
 }
 
 private struct SyntaxHelp: View {
-    private let rows: [(String, String)] = [
+    let style: TermStyle
+    private let rows = [
         ("{{name}}", "Ask for a value"),
-        ("{{name:default}}", "With a default value"),
-        ("{{env|staging,prod}}", "Pick from choices"),
-        ("{{!password}}", "Secret: masked, optionally saved in Keychain"),
-        ("{{~raw}}", "Insert without shell quoting"),
-        ("{{host.ip}} {{host.user}}", "Filled from the current host"),
+        ("{{name:default}}", "Set a default"),
+        ("{{env|staging,prod}}", "Offer choices"),
+        ("{{!password}}", "Mask a secret"),
+        ("{{~raw}}", "Skip shell quoting"),
+        ("{{host.ip}} {{host.user}}", "Use the current host")
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Template syntax", systemImage: "info.circle").font(.callout.weight(.semibold))
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                ForEach(rows, id: \.0) { r in
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Template syntax").font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 10) {
+                ForEach(rows, id: \.0) { token, label in
                     GridRow {
-                        Text(r.0).font(.caption.monospaced()).foregroundStyle(Theme.accent)
-                        Text(r.1).font(.caption).foregroundStyle(.secondary)
+                        Text(token).font(style.font).foregroundStyle(style.accent).textSelection(.enabled)
+                        Text(label)
                     }
                 }
             }
-            Text("Values are shell-quoted automatically, so spaces and special characters are safe.")
-                .font(.caption).foregroundStyle(.tertiary)
+            Text("Values are shell-quoted by default. Secrets can be saved in Keychain.")
+                .font(.caption).foregroundStyle(style.fg.opacity(0.72))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-}
-
-/// Simple wrapping layout for chips.
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > maxWidth, x > 0 { x = 0; y += rowHeight + spacing; rowHeight = 0 }
-            x += s.width + spacing
-            rowHeight = max(rowHeight, s.height)
-            widest = max(widest, x)
-        }
-        return CGSize(width: min(widest, maxWidth), height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += rowHeight + spacing; rowHeight = 0 }
-            v.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
-            x += s.width + spacing
-            rowHeight = max(rowHeight, s.height)
-        }
+        .padding(20).foregroundStyle(style.fg).background(style.background)
     }
 }

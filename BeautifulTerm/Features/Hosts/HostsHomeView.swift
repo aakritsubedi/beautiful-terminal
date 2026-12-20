@@ -5,7 +5,9 @@ import SwiftData
 /// of System Settings.
 struct HostsHomeView: View {
     @Environment(AppState.self) private var app
+    @Query private var savedGroups: [ServerGroup]
     @Query(sort: [SortDescriptor(\Host.name)]) private var hosts: [Host]
+    @Environment(\.modelContext) private var modelContext
     @State private var query = ""
     @FocusState private var queryFocused: Bool
 
@@ -32,20 +34,14 @@ struct HostsHomeView: View {
     }
 
     private var groups: [(String, [Host])] {
-        let grouped = Dictionary(grouping: filtered) { $0.group?.isEmpty == false ? $0.group! : "" }
-        return grouped.sorted { a, b in
-            if a.key.isEmpty { return false }
-            if b.key.isEmpty { return true }
-            return a.key.localizedCaseInsensitiveCompare(b.key) == .orderedAscending
-        }
-        .map { ($0.key.isEmpty ? (grouped.count == 1 ? "All Hosts" : "Other") : $0.key, $0.value) }
+        ServerGroup.sections(savedGroups, hosts: filtered, search: trimmed)
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 quickConnect
-                if hosts.isEmpty && target == nil {
+                if hosts.isEmpty && savedGroups.isEmpty && target == nil {
                     emptyState
                 } else {
                     if let target {
@@ -55,9 +51,24 @@ struct HostsHomeView: View {
                         section("Recent") { HostGroupBox(hosts: recent) }
                     }
                     ForEach(groups, id: \.0) { name, items in
-                        section(name) { HostGroupBox(hosts: items) }
+                        section(name.isEmpty ? "Ungrouped" : name) {
+                            if items.isEmpty {
+                                HStack {
+                                    Text("No hosts").foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Delete Empty Group", role: .destructive) {
+                                        if let group = savedGroups.first(where: { $0.name == name }) {
+                                            modelContext.delete(group)
+                                        }
+                                    }
+                                    .buttonStyle(.link)
+                                }.padding(12)
+                            } else {
+                                HostGroupBox(hosts: items)
+                            }
+                        }
                     }
-                    if filtered.isEmpty && target == nil {
+                    if groups.isEmpty && target == nil {
                         Text("No hosts match “\(trimmed)”. Type an address like user@host to connect.")
                             .font(.callout).foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
@@ -77,6 +88,7 @@ struct HostsHomeView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("New Host…") { app.drawer = .host(nil) }
+                    Button("New Group…") { app.newGroup = NewGroupRequest() }
                     Button("Import from ~/.ssh/config…") { app.showImport = true }
                 } label: {
                     Label("Add Host", systemImage: "plus")
@@ -164,6 +176,7 @@ struct HostsHomeView: View {
     private var footer: some View {
         HStack(spacing: 16) {
             Button { app.drawer = .host(nil) } label: { Label("New Host…", systemImage: "plus") }
+            Button { app.newGroup = NewGroupRequest() } label: { Label("New Group…", systemImage: "folder.badge.plus") }
             Button { app.showImport = true } label: { Label("Import from SSH Config…", systemImage: "square.and.arrow.down") }
             Spacer()
         }
@@ -288,6 +301,7 @@ struct HostActions: View {
         Button("Open in New Tab") { app.open(host) }
         Divider()
         Button("Edit…") { app.drawer = .host(host) }
+        MoveHostMenu(host: host)
         Button("Copy ssh Command") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString("ssh \(host.port == 22 ? "" : "-p \(host.port) ")\(host.username)@\(host.hostname)", forType: .string)
@@ -306,5 +320,91 @@ struct KeyCap: View {
             .padding(.vertical, 1.5)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    }
+}
+
+struct NewGroupRequest: Identifiable {
+    let id = UUID()
+    var selected: Set<UUID> = []
+}
+
+struct MoveHostMenu: View {
+    @Environment(AppState.self) private var app
+    let host: Host
+    @Query private var saved: [ServerGroup]
+    @Query private var hosts: [Host]
+
+    var body: some View {
+        Menu("Move to Group") {
+            ForEach(ServerGroup.names(saved, hosts: hosts), id: \.self) { name in
+                Button(name) { host.group = name }.disabled(host.group == name)
+            }
+            Divider()
+            Button("New Group…") { app.newGroup = NewGroupRequest(selected: [host.id]) }
+            Button("Remove from Group") { host.group = nil }.disabled(host.group == nil)
+        }
+    }
+}
+
+struct NewGroupSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Host.name) private var hosts: [Host]
+    @Query private var saved: [ServerGroup]
+    @State private var name = ""
+    @State var selected: Set<UUID>
+    @State private var failure: String?
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var duplicate: Bool {
+        ServerGroup.match(trimmed, in: ServerGroup.names(saved, hosts: hosts)) != nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New Group").font(.title2.bold())
+            TextField("Group name", text: $name)
+            if duplicate { Text("This group already exists.").foregroundStyle(.red) }
+            if !hosts.isEmpty {
+                Text("Select hosts to move here, or leave the group empty.").foregroundStyle(.secondary)
+                List(hosts) { host in
+                    Toggle(isOn: Binding(get: { selected.contains(host.id) }, set: { checked in
+                        if checked { selected.insert(host.id) } else { selected.remove(host.id) }
+                    })) {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(host.name)
+                                Text(host.address).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(host.group ?? "").foregroundStyle(.secondary)
+                        }
+                    }.toggleStyle(.checkbox)
+                }.frame(height: 220)
+            }
+            if let failure { Text(failure).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Create Group") { create() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(trimmed.isEmpty || duplicate)
+            }
+        }.padding(24).frame(width: 440)
+    }
+
+    private func create() {
+        let group = ServerGroup(trimmed)
+        let previous = hosts.filter { selected.contains($0.id) }.map { ($0, $0.group) }
+        context.insert(group)
+        for (host, _) in previous { host.group = trimmed }
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            for (host, name) in previous { host.group = name }
+            context.delete(group)
+            failure = error.localizedDescription
+        }
     }
 }

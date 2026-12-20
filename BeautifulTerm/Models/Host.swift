@@ -129,3 +129,46 @@ extension HostSnapshot {
                      defaultDirectory: nil, startupCommand: nil)
     }
 }
+
+extension Host {
+    var isUnmodifiedSample: Bool {
+        let color: HostColor
+        switch name {
+        case "Production API": color = .red
+        case "Postgres primary": color = .purple
+        case "Staging": color = .orange
+        default: return false
+        }
+        return hostname == name.lowercased().replacingOccurrences(of: " ", with: "-") + ".example.com"
+            && username == "deploy" && port == 22 && authMethodRaw == AuthMethod.key.rawValue
+            && keyPath == "~/.ssh/id_ed25519" && colorName == color.rawValue
+            && group == (name == "Staging" ? "Development" : "Production")
+            && tags.isEmpty && !isFavorite && notes == nil && startupCommand == nil && defaultDirectory == nil
+    }
+}
+
+/// Explicit groups survive even when empty. Older hosts store only the group name.
+@Model
+final class ServerGroup {
+    @Attribute(.unique) var name: String
+    init(_ name: String) { self.name = name }
+
+    static func names(_ saved: [ServerGroup], hosts: [Host]) -> [String] {
+        Set(saved.map(\.name) + hosts.compactMap(\.group)).filter { !$0.isEmpty }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    static func match(_ name: String, in names: [String]) -> String? {
+        names.first { $0 == name } ?? names.first { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    static func sections(_ saved: [ServerGroup], hosts: [Host], search: String) -> [(String, [Host])] {
+        let grouped = Dictionary(grouping: hosts) { $0.group ?? "" }
+        var result = names(saved, hosts: hosts).compactMap { name -> (String, [Host])? in
+            guard search.isEmpty || grouped[name] != nil || name.localizedCaseInsensitiveContains(search) else { return nil }
+            return (name, grouped[name] ?? [])
+        }
+        if let ungrouped = grouped[""] { result.append(("", ungrouped)) }
+        return result
+    }
+}

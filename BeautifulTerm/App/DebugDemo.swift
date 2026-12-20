@@ -79,13 +79,6 @@ enum DebugDemo {
             let h = Host(name: "Demo server", hostname: hostname, port: port, username: user,
                          authMethod: .password, group: "Development", colorName: HostColor.teal.rawValue)
             context.insert(h)
-            let names = Set(all.map(\.name))
-            for (name, color) in [("Production API", HostColor.red), ("Postgres primary", HostColor.purple), ("Staging", HostColor.orange)]
-            where !names.contains(name) {
-                context.insert(Host(name: name, hostname: name.lowercased().replacingOccurrences(of: " ", with: "-") + ".example.com",
-                                    username: "deploy", authMethod: .key, keyPath: "~/.ssh/id_ed25519",
-                                    group: name == "Staging" ? "Development" : "Production", colorName: color.rawValue))
-            }
             try? context.save()
             return h
         }()
