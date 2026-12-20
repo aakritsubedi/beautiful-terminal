@@ -5,12 +5,14 @@ import SwiftUI
 enum AuthMethod: String, Codable, CaseIterable, Identifiable {
     case password
     case key
+    case openSSH
 
     var id: String { rawValue }
     var label: String {
         switch self {
         case .password: "Password"
         case .key: "Private key"
+        case .openSSH: "System OpenSSH"
         }
     }
 }
@@ -72,6 +74,13 @@ final class Host {
     var color: Color { (HostColor(rawValue: colorName) ?? .blue).color }
 
     var address: String { port == 22 ? "\(username)@\(hostname)" : "\(username)@\(hostname):\(port)" }
+
+    func matchesSearch(_ query: String) -> Bool {
+        query.isEmpty || name.localizedCaseInsensitiveContains(query)
+            || address.localizedCaseInsensitiveContains(query)
+            || (group ?? "").localizedCaseInsensitiveContains(query)
+            || tags.contains { $0.localizedCaseInsensitiveContains(query) }
+    }
 
     var snapshot: HostSnapshot {
         HostSnapshot(id: id, name: name, hostname: hostname, port: port, username: username,

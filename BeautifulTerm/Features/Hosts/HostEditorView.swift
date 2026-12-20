@@ -50,8 +50,8 @@ struct HostEditorView: View {
     }
 
     private var isValid: Bool {
-        !address.isEmpty && !user.isEmpty
-            && Int(port).map { (1...65535).contains($0) } == true
+        !address.isEmpty && !user.isEmpty && (authMethod != .openSSH || (Tunnel.valid(address) && Tunnel.valid(user)))
+            && Int(port).map { (1 ... 65535).contains($0) } == true
     }
 
     private var existingGroups: [String] {
@@ -118,10 +118,14 @@ struct HostEditorView: View {
                     Picker("Sign in with", selection: $authMethod) {
                         Text("SSH Key").tag(AuthMethod.key)
                         Text("Password").tag(AuthMethod.password)
+                        Text("OpenSSH").tag(AuthMethod.openSSH)
                     }
                     .pickerStyle(.segmented)
 
                     switch authMethod {
+                    case .openSSH:
+                        Text("Uses your SSH agent and ~/.ssh/config. Enter the config alias as the address to use jump hosts or certificates. User and port above override the config. Native dashboard, SFTP and startup commands are unavailable.")
+                            .font(.caption).foregroundStyle(.secondary)
                     case .password:
                         SecureField("Password", text: $password,
                                     prompt: Text(sameLogin ? "Unchanged" : "Enter password"))
@@ -181,8 +185,10 @@ struct HostEditorView: View {
 
                 Section {
                     DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-                        TextField("Start in folder", text: $defaultDirectory, prompt: Text("/var/www/app"))
-                        TextField("Run on connect", text: $startupCommand, prompt: Text("tmux attach || tmux"))
+                        if authMethod != .openSSH {
+                            TextField("Start in folder", text: $defaultDirectory, prompt: Text("/var/www/app"))
+                            TextField("Run on connect", text: $startupCommand, prompt: Text("tmux attach || tmux"))
+                        }
                         TextField("Tags", text: $tags, prompt: Text("web, eu-west"))
                         if authMethod == .key {
                             SecureField("Password for sudo", text: $password, prompt: Text("Optional"))
@@ -201,8 +207,7 @@ struct HostEditorView: View {
                         ProgressView().controlSize(.small)
                         Button("Stop Test") { stopTest() }
                     } else {
-                        Button("Test Connection") { test() }
-                            .disabled(!isValid)
+                        if authMethod != .openSSH { Button("Test Connection") { test() }.disabled(!isValid) }
                     }
                     Spacer(minLength: 0)
                     if host == nil {
@@ -403,7 +408,7 @@ struct HostEditorView: View {
         target.defaultDirectory = defaultDirectory.isEmpty ? nil : defaultDirectory
         target.startupCommand = startupCommand.isEmpty ? nil : startupCommand
 
-        if !password.isEmpty { KeychainStore.set(password, for: KeychainStore.Account.password(host: target.id)) }
+        if authMethod != .openSSH, !password.isEmpty { KeychainStore.set(password, for: KeychainStore.Account.password(host: target.id)) }
         if authMethod == .key {
             if !passphrase.isEmpty { KeychainStore.set(passphrase, for: KeychainStore.Account.passphrase(host: target.id)) }
         } else {

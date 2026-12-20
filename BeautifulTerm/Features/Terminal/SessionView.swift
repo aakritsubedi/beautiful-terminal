@@ -8,7 +8,11 @@ struct SessionView: View {
 
     private var style: TermStyle { TermStyle(theme: theme, fontSize: session.fontSize) }
     /// Space around the terminal text inside its pane.
-    static let terminalInset = EdgeInsets(top: 10, leading: 14, bottom: 6, trailing: 4)
+    static var terminalInset: EdgeInsets {
+        let x = UserDefaults.standard.object(forKey: "horizontal") as? Double ?? 10
+        let y = UserDefaults.standard.object(forKey: "vertical") as? Double ?? 8
+        return EdgeInsets(top: y, leading: x, bottom: y, trailing: x)
+    }
 
     var body: some View {
         let mode = app.mode(for: session)
@@ -22,7 +26,9 @@ struct SessionView: View {
                         .transition(.opacity)
                 }
             }
-            if app.showInspector && mode == .terminal && !session.isLocal {
+            if !app.hideChrome && app.activeSession === session && session.filesVisible && session.state.isConnected && session.nativeSSH {
+                RemoteFiles(session: session).frame(width: 320)
+            } else if !app.hideChrome && app.activeSession === session && app.showInspector && mode == .terminal && session.nativeSSH {
                 Rectangle().fill(Theme.hairline).frame(width: 1)
                 DashboardView(session: session, compact: true)
                     .frame(width: 300)
@@ -31,8 +37,8 @@ struct SessionView: View {
         }
         .animation(.spring(duration: 0.3), value: app.showInspector)
         .animation(.easeInOut(duration: 0.2), value: mode)
-        .toolbar { toolbar(mode: mode) }
-        .navigationTitle(windowTitle)
+        .toolbar { if app.activeSession === session { toolbar(mode: mode) } }
+        .navigationTitle(app.activeSession?.locationDescription ?? windowTitle)
         .onChange(of: session.hostKeyPrompt?.id) { _, id in
             // Questions about the connection are asked in the terminal.
             if id != nil { app.modes[session.id] = .terminal }
@@ -42,17 +48,17 @@ struct SessionView: View {
     @ToolbarContentBuilder
     private func toolbar(mode: SessionMode) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            if app.sessions.count == 1 {
-                NewTabMenu()
-            }
-            if !session.isLocal {
+            Button { app.panel = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
+            Menu { PaneMenu(app: app) } label: { Image(systemName: "rectangle.split.2x1") }
+            if session.nativeSSH {
+                Button { session.filesVisible.toggle() } label: { Label("Remote Files", systemImage: "folder") }.disabled(!session.state.isConnected)
                 Picker("View", selection: Binding(get: { app.mode(for: session) }, set: { app.modes[session.id] = $0 })) {
                     ForEach(SessionMode.allCases) { m in
                         Label(m.label, systemImage: m.symbol).labelStyle(.iconOnly).tag(m)
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Terminal or dashboard (⇧⌘D)")
+                .help("Terminal or dashboard (⌥⌘D)")
                 Button {
                     app.showInspector.toggle()
                 } label: {
@@ -77,18 +83,30 @@ struct SessionView: View {
     }
 
     private var terminal: some View {
+        let _ = app.styleRevision
         let inset = Self.terminalInset
         return ZStack(alignment: .top) {
-            theme.swiftUIBackground
+            Color(nsColor: TerminalOptionsUI.color("backgroundColor") ?? theme.background)
             TerminalContainerView(session: session)
                 .padding(inset)
                 .overlay {
                     AutocompletePopover(session: session, theme: theme)
                         .padding(inset)
                 }
+            if session.find.visible {
+                FindHighlights(session: session).padding(inset).allowsHitTesting(false)
+                FindStrip(find: session.find).frame(maxWidth: 490).environment(\.colorScheme, theme.colorScheme)
+            }
             inlinePanel
         }
         .clipped()
+        .overlay(alignment: .bottomTrailing) {
+            if session.awayFromBottom {
+                Button { session.latest() } label: { Label("Latest", systemImage: "arrow.down") }
+                    .buttonStyle(.borderedProminent).controlSize(.small).clipShape(Capsule()).padding(14)
+            }
+        }
+        .overlay { if session.flashing { Rectangle().strokeBorder(style.accent, lineWidth: 4).allowsHitTesting(false) } }
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
     }
 
@@ -102,7 +120,7 @@ struct SessionView: View {
             }
             .id(prompt.id)
             .panelKeys(window: { [weak session] in session?.terminalView.window }) { code, _ in
-                guard session.hostKeyPrompt != nil else { return false }
+                guard app.activeSession === session, app.drawer == nil, !app.showPalette, session.hostKeyPrompt != nil else { return false }
                 if KeyCode.isReturn(code) { session.resolveHostKey(true); return true }
                 if code == KeyCode.escape { session.resolveHostKey(false); return true }
                 return false
@@ -168,14 +186,14 @@ struct SessionTabBar: View {
 
     var body: some View {
         GeometryReader { bounds in
-            let count = max(1, app.sessions.count)
+            let count = max(1, app.tabs.count)
             let available = max(0, bounds.size.width - 48)
             let width = min(208, max(128, (available - 16) / CGFloat(count)))
             HStack(spacing: 4) {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         HStack(spacing: 0) {
-                            ForEach(Array(app.sessions.enumerated()), id: \.element.id) { index, session in
+                            ForEach(Array(app.tabSessions.enumerated()), id: \.element.id) { index, session in
                                 let active = session.id == app.activeSession?.id
                                 SessionTab(session: session, index: index, isActive: active)
                                     .frame(width: width, height: 32)
@@ -276,7 +294,9 @@ private struct SessionTab: View {
     let isActive: Bool
     @State private var hovering = false
 
+    private var tab: WorkspaceTab? { app.tabs.first { $0.focus == session.id } }
     private var title: String {
+        if let tab, !tab.name.isEmpty { return tab.name }
         if session.isLocal, session.tabTitle == "~", let shell = session.shellName {
             return "\(shell) · ~"
         }
@@ -290,11 +310,29 @@ private struct SessionTab: View {
                 session.focusTerminal()
             } label: {
                 HStack(spacing: 8) {
+                    if let tab, tab.pinned { Image(systemName: "pin.fill") }
+                    if session.isPrivate { Image(systemName: "eye.slash") }
+                    if let c = HostColor(rawValue: tab?.color ?? "") { Circle().fill(c.color).frame(width: 7, height: 7) }
                     if session.isLocal {
                         Image(systemName: "terminal")
                             .font(.system(size: 12, weight: .medium))
                     } else {
                         StatusDot(state: session.state, color: session.host.color, size: 8)
+                    }
+                    if let tab, tab.tree.ids.count > 1 { Text("\(tab.tree.ids.count)").font(.caption) }
+                    if let tab {
+                        let panes = tab.tree.ids.compactMap(app.session)
+                        if panes.contains(where: { $0.awaitingInput }) {
+                            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange).accessibilityLabel("Waiting for input")
+                        } else if let changed = panes.first(where: { $0.unread }) {
+                            if let result = changed.lastCommand {
+                                Image(systemName: result.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .foregroundStyle(result.succeeded ? Color.green : Color.red)
+                                    .accessibilityLabel(result.succeeded ? "Command succeeded" : "Command failed")
+                            } else {
+                                Image(systemName: "circle.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Background activity")
+                            }
+                        }
                     }
                     Text(title)
                         .font(.system(size: 12, weight: isActive ? .semibold : .regular))
@@ -312,7 +350,7 @@ private struct SessionTab: View {
             .help(session.locationDescription + (index < 9 ? "  (⌘\(index + 1))" : ""))
 
             Button("Close tab", systemImage: "xmark") {
-                app.requestClose(session)
+                if let tab { app.closeTabs([tab]) }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(TabIconStyle(size: 20))
@@ -330,6 +368,7 @@ private struct SessionTab: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .modifier(TabActions(app: app, session: session, tab: tab))
     }
 }
 

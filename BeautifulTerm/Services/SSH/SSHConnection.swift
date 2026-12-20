@@ -90,7 +90,7 @@ final class InteractiveHostKeyValidator: NIOSSHClientServerAuthenticationDelegat
 /// command (stats, completions, service actions) are separate channels on it.
 final class SSHConnection: @unchecked Sendable, RemoteCompletionSource {
     let host: HostSnapshot
-    private let client: SSHClient
+    let client: SSHClient
 
     private init(host: HostSnapshot, client: SSHClient) {
         self.host = host
@@ -117,13 +117,14 @@ final class SSHConnection: @unchecked Sendable, RemoteCompletionSource {
             hostKeyValidator: .custom(validator),
             reconnect: .never,
             algorithms: .all,
-            connectTimeout: .seconds(15)
+            connectTimeout: .seconds(Int64(UserDefaults.standard.object(forKey:"sshTimeout") as? Int ?? 15))
         )
         return SSHConnection(host: host, client: client)
     }
 
     static func authenticationMethod(for host: HostSnapshot, password: String?, passphrase: String?) throws -> SSHAuthenticationMethod {
         switch host.authMethod {
+        case .openSSH: throw SSHConnectionError.notConnected
         case .password:
             guard let password, !password.isEmpty else { throw SSHConnectionError.passwordRequired }
             return .passwordBased(username: host.username, password: password)

@@ -54,22 +54,17 @@ private struct SidebarView: View {
     @Query(sort: [SortDescriptor(\Host.name)]) private var hosts: [Host]
     @Binding var search: String
     @State private var hostToDelete: Host?
+    @FocusState private var searchFocused: Bool
 
-    private var filtered: [Host] {
-        guard !search.isEmpty else { return hosts }
-        return hosts.filter {
-            $0.name.localizedCaseInsensitiveContains(search) || $0.hostname.localizedCaseInsensitiveContains(search)
-                || ($0.group ?? "").localizedCaseInsensitiveContains(search)
-                || $0.tags.contains { $0.localizedCaseInsensitiveContains(search) }
-        }
-    }
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var groups: [(String, [Host])] {
-        ServerGroup.sections(savedGroups, hosts: filtered, search: search)
+        ServerGroup.sections(savedGroups, hosts: hosts.filter { $0.matchesSearch(query) }, search: query)
     }
 
     var body: some View {
         @Bindable var app = app
+        let results = groups
         List(selection: $app.selection) {
             Section {
                 Label("Hosts", systemImage: "server.rack")
@@ -96,7 +91,12 @@ private struct SidebarView: View {
                 }
             }
 
-            ForEach(groups, id: \.0) { group, items in
+            if !query.isEmpty && results.isEmpty {
+                Text("No matching hosts")
+                    .foregroundStyle(.secondary)
+                    .selectionDisabled()
+            }
+            ForEach(results, id: \.0) { group, items in
                 Section {
                     if items.isEmpty { Text("No hosts").foregroundStyle(.secondary) }
                     ForEach(items) { host in
@@ -128,10 +128,25 @@ private struct SidebarView: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField("Search hosts", text: $search)
                     .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .focused($searchFocused)
+                    .onExitCommand {
+                        search = ""
+                        // Let AppKit finish handling Escape before moving the first responder.
+                        if let session = app.activeSession, app.mode(for: session) == .terminal {
+                            DispatchQueue.main.async { session.focusTerminal() }
+                        } else {
+                            searchFocused = false
+                        }
+                    }
                 if !search.isEmpty {
-                    Button("Clear search", systemImage: "xmark.circle.fill") { search = "" }
+                    Button("Clear search", systemImage: "xmark.circle.fill") {
+                        search = ""
+                        searchFocused = true
+                    }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
@@ -140,6 +155,8 @@ private struct SidebarView: View {
             .padding(.horizontal, 10)
             .frame(height: SidebarLayout.rowHeight)
             .background(.primary.opacity(0.06), in: Capsule())
+            .contentShape(Rectangle())
+            .onTapGesture { searchFocused = true }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
         }

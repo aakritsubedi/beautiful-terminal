@@ -48,6 +48,16 @@ final class HostKeyStore: @unchecked Sendable {
         }
     }
 
+    var fingerprints: [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        return keys.mapValues(Self.fingerprint)
+    }
+    func forget(identity: String) {
+        lock.lock(); defer { lock.unlock() }
+        keys[identity] = nil
+        if let data = try? JSONEncoder().encode(keys) { try? data.write(to: url, options: .atomic) }
+    }
+
     func forget(host: String, port: Int) {
         lock.lock()
         keys[Self.identity(host: host, port: port)] = nil

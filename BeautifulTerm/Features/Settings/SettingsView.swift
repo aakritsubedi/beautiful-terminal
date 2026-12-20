@@ -66,10 +66,10 @@ struct SettingsView: View {
             app.drawer = nil
             return .handled
         }
-        .onChange(of: themeID) { app.applyPreferences() }
-        .onChange(of: fontSize) { app.applyPreferences() }
-        .onChange(of: autocomplete) { app.applyPreferences() }
-        .onChange(of: statsInterval) { app.applyPreferences() }
+        .onChange(of: themeID) { TerminalOptionsUI.refresh() }
+        .onChange(of: fontSize) { TerminalOptionsUI.refresh() }
+        .onChange(of: autocomplete) { TerminalOptionsUI.refresh() }
+        .onChange(of: statsInterval) { TerminalOptionsUI.refresh() }
     }
 
     private func navigation(showIcons: Bool) -> some View {
@@ -135,6 +135,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Terminal theme") {
+                    ThemeImporter(selected:$themeID)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12)], spacing: 14) {
                         Button { themeID = TerminalTheme.automaticID } label: {
                             AutomaticSwatch(selected: themeID == TerminalTheme.automaticID)
@@ -147,6 +148,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                 }
+                TerminalOptionsUI()
                 Section("Text") {
                     Slider(value: $fontSize, in: 10...20, step: 1) {
                         Text("Font size")
@@ -155,7 +157,7 @@ struct SettingsView: View {
                     } maximumValueLabel: {
                         Text("A").font(.title3)
                     }
-                    Text("\(Int(fontSize)) pt · SF Mono · ⌘+ and ⌘− change it from the terminal")
+                    Text("\(Int(fontSize)) pt · ⌘+ and ⌘− zoom the focused pane")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -168,6 +170,8 @@ struct SettingsView: View {
                     Text(serverIntegrationHint)
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                BehaviorOptions()
+                LauncherSettings()
                 Section("Autocomplete") {
                     Toggle("Show suggestions while typing", isOn: $autocomplete)
                     Text("Press ⌃Space to show suggestions at any time. Tab accepts, ↑↓ navigate, Esc dismisses.")
@@ -197,6 +201,7 @@ struct SettingsView: View {
                     Text("Checks GitHub for new releases. Downloads start only when you choose Download.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                PrivacyOptions()
                 Section("Security") {
                     LabeledContent("Passwords & passphrases") { Text("macOS Keychain") }
                     LabeledContent("Known hosts") {

@@ -18,11 +18,14 @@ struct TerminalStatusBar: View {
                     .onTapGesture { copy(path) }
                     .help("Current folder. Click to copy.")
             }
+            if let branch = session.branch { Segment(symbol: "arrow.triangle.branch", text: branch).lineLimit(1) }
             if let fg = session.foregroundProcess {
                 Segment(symbol: "play.fill", text: fg)
             }
             Spacer(minLength: 8)
-            if let last = session.lastCommand {
+            if let start = session.commandStartedAt, session.integrationActive && session.state.isConnected {
+                RunningCommand(start: start)
+            } else if let last = session.lastCommand {
                 LastCommandView(result: last)
             }
             if session.isLocal && showLocal {

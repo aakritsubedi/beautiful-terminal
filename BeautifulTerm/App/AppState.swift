@@ -38,10 +38,29 @@ final class AppState {
     /// One app-wide state: the app delegate routes Finder/URL opens here.
     static let shared = AppState()
 
+    var focusMode = false
+    var presenting = false
+    var enteredFullscreen = false
+    var hideChrome: Bool { (focusMode || presenting) && activeSession != nil }
     var sessions: [TerminalSession] = []
-    var selection: SidebarItem? = .home
+    var tabs: [WorkspaceTab] = [] { didSet { if window != nil { Desktop.shared.scheduleSave() } } }
+    var closedTabs: [Layout] = []
+    var extraWindow: NSWindow?
+    @ObservationIgnored weak var window: NSWindow?
+    var styleRevision = 0
+    var panel: UtilityPanel? {
+        didSet { if panel == nil, let s = activeSession { focus(s.id) } }
+    }
+    var selection: SidebarItem? = .home {
+        didSet {
+            if case let .session(id) = selection, let i = tabIndex {
+                tabs[i].focus = id
+                session(id)?.unread = false
+            }
+        }
+    }
     var modes: [UUID: SessionMode] = [:]
-    var showInspector = true
+    var showInspector = false
     enum Drawer: Equatable {
         case settings
         case host(Host?)
@@ -79,14 +98,14 @@ final class AppState {
 
     // MARK: Sessions
 
-    func open(_ host: Host) {
+    func open(_ host: Host, deferred: Bool = false, directory: String? = nil) {
         let prefs = Preferences.current
         let session = TerminalSession(host: host.snapshot, theme: prefs.theme, fontSize: prefs.fontSize)
         configure(session, prefs: prefs)
-        session.history = loadHistory(for: host.id)
-        session.onUsernameChange = { [weak self] name in self?.changeUsername(name, host: host.id) }
-        host.lastConnectedAt = .now
-        add(session)
+        if host.authMethod != .openSSH { populateHistory(session) }
+        if !deferred { host.lastConnectedAt = .now }
+        session.restoreDirectory = directory
+        add(session, deferred: deferred)
     }
 
     /// Switches to the host's open tab, or connects in a new one.
@@ -126,44 +145,44 @@ final class AppState {
     }
 
     /// Opens a tab running your login shell on this Mac.
-    func openLocal(directory: String? = nil, command: String? = nil, keepOpenOnExit: Bool = false) {
+    func openLocal(directory: String? = nil, command: String? = nil, keepOpenOnExit: Bool = false, privateMode: Bool = false) {
         let prefs = Preferences.current
         var dir = directory
         if dir == nil, prefs.newTabDirectory == .current, let s = activeSession, s.isLocal { dir = s.cwd }
         let session = TerminalSession(local: LocalLaunchOptions(directory: dir, command: command, keepOpenOnExit: keepOpenOnExit),
                                       theme: prefs.theme, fontSize: prefs.fontSize)
         configure(session, prefs: prefs)
-        var seen = Set<String>()
-        session.history = (loadHistory(for: HostSnapshot.localID) + importedShellHistory).filter { seen.insert($0).inserted }
-        session.onLocalExit = { [weak self, weak session] clean in
-            guard let self, let session, clean, Preferences.current.closeOnCleanExit else { return }
-            self.close(session)
-        }
+        session.isPrivate = privateMode
+        if !privateMode { populateHistory(session) }
         add(session)
     }
 
-    private func configure(_ session: TerminalSession, prefs: Preferences) {
+    func configure(_ session: TerminalSession, prefs: Preferences) {
         let hostID = session.host.id
-        session.autocompleteEnabled = prefs.autocomplete
+        session.autocompleteEnabled = session.systemArguments == nil && prefs.autocomplete && !UserDefaults.standard.bool(forKey: "disable." + hostID.uuidString)
         session.stats.interval = prefs.statsInterval
         session.snippetRefs = loadSnippets(for: hostID)
-        session.onCommandSubmitted = { [weak self] cmd in self?.recordHistory(cmd, host: hostID) }
+        session.owner = self
+        if presenting { session.apply(theme: prefs.theme, fontSize: prefs.fontSize) }
+        session.onCommandSubmitted = { [weak self] cmd, dir, result in self?.recordHistory(cmd, host: hostID, dir: dir, result: result) }
         session.onSnippetRequested = { [weak self, weak session] id in
             guard let self, let snippet = self.snippet(id: id) else { return }
             self.present(snippet, in: session)
         }
     }
 
-    private func add(_ session: TerminalSession) {
+    func add(_ session: TerminalSession, deferred: Bool = false) {
         sessions.append(session)
-        selection = .session(session.id)
-        session.connect()
+        tabs.append(.init(tree: .leaf(session.id), focus: session.id))
+        bindExit(session)
+        focus(session.id)
+        if deferred { session.deferConnection() } else { session.connect() }
     }
 
     /// Keeps open tabs in step with an edited host; changes apply on the next reconnect.
     func hostDidChange(_ host: Host) {
         let snap = host.snapshot
-        for s in sessions where s.host.id == host.id { s.update(host: snap) }
+        for a in Desktop.shared.all { for s in a.sessions where s.host.id == host.id { s.update(host: snap) } }
     }
 
     /// Opens the host editor for a saved host.
@@ -173,7 +192,7 @@ final class AppState {
         drawer = .host(host)
     }
 
-    private func changeUsername(_ name: String, host id: UUID) {
+    func changeUsername(_ name: String, host id: UUID) {
         guard let ctx = modelContext,
               let host = try? ctx.fetch(FetchDescriptor<Host>(predicate: #Predicate { $0.id == id })).first else { return }
         host.username = name
@@ -181,41 +200,26 @@ final class AppState {
         hostDidChange(host)
     }
 
-    func close(_ session: TerminalSession) {
+    func close(_ session: TerminalSession, remembering: Bool = true) {
+        guard let i = tabs.firstIndex(where: {$0.tree.ids.contains(session.id)}) else { return }
+        let current = activeSession === session
+        if remembering {
+            var t = tabs[i]
+            t.tree = .leaf(session.id)
+            t.focus = session.id
+            remember(snapshot([t]))
+        }
         session.tearDown()
-        let index = sessions.firstIndex { $0.id == session.id }
-        sessions.removeAll { $0.id == session.id }
+        removeLeaf(session.id)
+        sessions.removeAll { $0 === session }
         modes[session.id] = nil
-        if case .session(let id) = selection, id == session.id {
-            if let index, !sessions.isEmpty {
-                selection = .session(sessions[min(index, sessions.count - 1)].id)
-            } else {
-                selection = .home
-            }
+        if current {
+            if tabs.isEmpty { selection = .home }
+            else { focus(tabs[min(i, tabs.count - 1)].focus) }
         }
     }
-
-    /// Closes a tab, asking first if a local program is still running in it.
     func requestClose(_ session: TerminalSession) {
-        if session.isLocal {
-            session.refreshLocalInfo()
-            if let running = session.foregroundProcess {
-                let alert = NSAlert()
-                alert.messageText = "Close this tab?"
-                alert.informativeText = "“\(running)” is still running. Closing the tab will end it."
-                alert.addButton(withTitle: "Close")
-                alert.addButton(withTitle: "Cancel")
-                if let window = session.terminalView.window {
-                    alert.beginSheetModal(for: window) { [weak self] response in
-                        if response == .alertFirstButtonReturn { self?.close(session) }
-                    }
-                } else if alert.runModal() == .alertFirstButtonReturn {
-                    close(session)
-                }
-                return
-            }
-        }
-        close(session)
+        if confirm([session]) { close(session) }
     }
 
     /// ⌘W: closes the active tab when the main window is in front, otherwise the front window.
@@ -229,22 +233,30 @@ final class AppState {
     }
 
     func selectAdjacent(_ delta: Int) {
-        guard !sessions.isEmpty else { return }
-        let current = activeSession.flatMap { s in sessions.firstIndex { $0.id == s.id } } ?? -1
-        select(index: ((current + delta) % sessions.count + sessions.count) % sessions.count)
+        guard !tabs.isEmpty else { return }
+        select(index: ((tabIndex ?? -1) + delta + tabs.count) % tabs.count)
     }
 
     func adjustFontSize(_ delta: Int) {
-        let size = delta == 0 ? 13 : min(28, max(9, Preferences.current.fontSize + CGFloat(delta)))
-        UserDefaults.standard.set(Double(size), forKey: Preferences.Keys.fontSize)
-        applyPreferences()
+        guard let s = activeSession else { return }
+        s.zoom = delta == 0 ? 0 : min(24, max(-18, s.zoom + delta))
+        s.apply(theme: Preferences.current.theme, fontSize: Preferences.current.fontSize)
     }
 
     // MARK: Startup and external opens
 
     /// Called once the window and model context exist.
     func windowDidAppear() {
+        guard !isReady else { return }
         isReady = true
+        guard extraWindow == nil, !Desktop.shared.testing else { return }
+        let days = UserDefaults.standard.object(forKey: "retention") as? Int ?? 0
+        if !Desktop.shared.testing, days > 0, let modelContext {
+            let cutoff = Date().addingTimeInterval(-Double(days) * 86400)
+            try? modelContext.delete(model: HistoryEntry.self, where: #Predicate { $0.date < cutoff })
+            try? modelContext.save()
+        }
+        if sessions.isEmpty { Desktop.shared.restore() }
         if sessions.isEmpty, Preferences.current.startup == .terminal {
             // Give Finder/URL open events a moment to arrive first, so a cold
             // launch for a script doesn't also open an empty tab.
@@ -272,6 +284,7 @@ final class AppState {
     }
 
     private func route(_ url: URL) {
+        if LauncherRequest.accepts(url) { handleLauncher(url); return }
         if url.isFileURL {
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
@@ -308,15 +321,15 @@ final class AppState {
     }
 
     func select(index: Int) {
-        guard sessions.indices.contains(index) else { return }
-        selection = .session(sessions[index].id)
+        guard tabs.indices.contains(index) else { return }
+        focus(tabs[index].focus)
     }
 
     func applyPreferences() {
         let prefs = Preferences.current
         for s in sessions {
             s.apply(theme: prefs.theme, fontSize: prefs.fontSize)
-            s.autocompleteEnabled = prefs.autocomplete
+            s.autocompleteEnabled = s.systemArguments == nil && prefs.autocomplete && !UserDefaults.standard.bool(forKey: "disable." + s.host.id.uuidString)
             s.stats.interval = prefs.statsInterval
         }
     }
@@ -380,18 +393,26 @@ final class AppState {
 
     // MARK: History
 
-    private func loadHistory(for host: UUID) -> [String] {
-        guard let ctx = modelContext else { return [] }
+    func populateHistory(_ session: TerminalSession) {
+        guard !session.isPrivate, session.systemArguments == nil, let ctx = modelContext else { return }
+        let host = session.host.id
         var d = FetchDescriptor<HistoryEntry>(predicate: #Predicate { $0.hostID == host },
                                               sortBy: [SortDescriptor(\.date, order: .reverse)])
         d.fetchLimit = 1000
-        var seen = Set<String>()
-        return ((try? ctx.fetch(d)) ?? []).map(\.command).filter { seen.insert($0).inserted }
+        let defaults = UserDefaults.standard
+        let exclusions = defaults.string(forKey: "exclude") ?? ""
+        let entries = ((try? ctx.fetch(d)) ?? []).filter { HistoryPolicy.allows($0.command, exclusions: exclusions) }
+        let imported = session.isLocal && defaults.bool(forKey: "importHistory") ? importedShellHistory.filter { HistoryPolicy.allows($0, exclusions: exclusions) } : []
+        session.seedHistory(entries, imported: imported)
     }
 
-    private func recordHistory(_ command: String, host: UUID) {
+    private func recordHistory(_ command: String, host: UUID, dir: String?, result: TerminalSession.CommandResult) {
         guard let ctx = modelContext else { return }
-        ctx.insert(HistoryEntry(hostID: host, command: command))
+        let entry = HistoryEntry(hostID: host, command: command)
+        entry.directory = dir
+        entry.status = result.exitCode
+        entry.duration = result.duration
+        ctx.insert(entry)
         try? ctx.save()
     }
 

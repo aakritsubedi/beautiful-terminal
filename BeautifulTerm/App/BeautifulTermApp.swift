@@ -1,17 +1,16 @@
 import SwiftUI
 import SwiftData
+import Network
 
 @main
 struct BeautifulTermApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var app = AppState.shared
-
+    @State private var desktop = Desktop.shared
     var body: some Scene {
-        // One window with tabs: sessions own their terminal views, so they can't be
-        // shown in two windows at once.
+        let app = desktop.current
         Window("Beautiful Term", id: "main") {
             RootView()
-                .environment(app)
+                .environment(AppState.shared)
                 .frame(minWidth: 980, minHeight: 620)
         }
         .defaultSize(width: 1380, height: 860)
@@ -31,70 +30,75 @@ struct BeautifulTermApp: App {
                     app.showPalette = false
                     app.drawer = .settings
                 }
-                .keyboardShortcut(",", modifiers: .command)
+                .mapped("Settings")
                 .disabled(app.editingHost)
             }
             CommandGroup(after: .newItem) {
                 Button("New Tab") { app.openLocal(); app.openMainWindow?() }
-                    .keyboardShortcut("t", modifiers: .command)
+                    .mapped("New Tab")
                 Button("New Host…") { app.openMainWindow?(); app.drawer = .host(nil) }
                     .disabled(app.editingHost)
-                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .mapped("New Host")
                 Button("Import from SSH Config…") { app.showImport = true }
                 Divider()
                 Button("Close Tab") { app.closeTabOrWindow() }
-                    .keyboardShortcut("w", modifiers: .command)
+                    .mapped("Close Tab")
             }
             CommandGroup(after: .toolbar) {
                 Button("Bigger") { app.adjustFontSize(1) }
-                    .keyboardShortcut("=", modifiers: .command)
+                    .mapped("Bigger")
                 Button("Smaller") { app.adjustFontSize(-1) }
-                    .keyboardShortcut("-", modifiers: .command)
+                    .mapped("Smaller")
                 Button("Actual Size") { app.adjustFontSize(0) }
-                    .keyboardShortcut("0", modifiers: .command)
+                    .mapped("Actual Size")
                 Divider()
+            }
+            CommandMenu("Workspace") {
+                WorkspaceMenu(app: app)
             }
             CommandMenu("Session") {
                 let session = app.activeSession
-                let isSSH = session.map { !$0.isLocal } ?? false
+                let isSSH = session?.nativeSSH == true
                 Button("Command Palette") { app.showPalette.toggle() }
                     .disabled(app.editingHost)
-                    .keyboardShortcut("k", modifiers: .command)
+                    .mapped("Command Palette")
                 Button("Find…") {
                     if app.selection == .snippets { app.snippetSearchRequest += 1 }
                     else { session?.showFindBar() }
                 }
-                .keyboardShortcut("f", modifiers: .command)
+                .mapped("Find")
                 .disabled(session == nil && app.selection != .snippets)
+                Button("Find Next") { session?.findNext(1) }.mapped("Find Next").disabled(session == nil)
+                Button("Find Previous") { session?.findNext(-1) }.mapped("Find Previous").disabled(session == nil)
                 Button("Clear Scrollback") { session?.clearScrollback() }
-                    .keyboardShortcut("k", modifiers: [.command, .option])
+                    .mapped("Clear Scrollback")
                     .disabled(session == nil)
                 Divider()
                 Button(app.showInspector ? "Hide Inspector" : "Show Inspector") { app.showInspector.toggle() }
-                    .keyboardShortcut("i", modifiers: .command)
+                    .mapped("Inspector")
                     .disabled(!isSSH)
                 Button("Toggle Dashboard") {
                     if let s = session {
                         app.modes[s.id] = app.mode(for: s) == .terminal ? .dashboard : .terminal
                     }
                 }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .mapped("Toggle Dashboard")
                 .disabled(!isSSH)
                 Divider()
                 Button(session?.isLocal == true ? "Restart Shell" : "Reconnect") { session?.reconnect() }
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .mapped("Restart Shell")
                     .disabled(session == nil)
                 Divider()
                 Button("Show Next Tab") { app.selectAdjacent(1) }
-                    .keyboardShortcut("]", modifiers: [.command, .shift])
-                    .disabled(app.sessions.count < 2)
+                    .mapped("Show Next Tab")
+                    .disabled(app.tabs.count < 2)
                 Button("Show Previous Tab") { app.selectAdjacent(-1) }
-                    .keyboardShortcut("[", modifiers: [.command, .shift])
-                    .disabled(app.sessions.count < 2)
-                ForEach(0..<9, id: \.self) { i in
+                    .mapped("Show Previous Tab")
+                    .disabled(app.tabs.count < 2)
+                ForEach(0 ..< 9, id: \.self) { i in
                     Button("Tab \(i + 1)") { app.select(index: i) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
-                        .disabled(i >= app.sessions.count)
+                        .mapped("Tab \(i + 1)")
+                        .disabled(i >= app.tabs.count)
                 }
             }
         }
@@ -104,20 +108,46 @@ struct BeautifulTermApp: App {
 /// Routes Finder, Dock and URL opens (folders, `.command` scripts, `ssh://` links)
 /// and provides the "New Beautiful Term Tab at Folder" Finder service.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let desktop = Desktop.shared
+        guard desktop.current.confirm(desktop.all.flatMap(\.sessions)) else { return .terminateCancel }
+        desktop.save()
+        return .terminateNow
+    }
+    @MainActor func applicationWillTerminate(_ notification: Notification) {
+        for window in Desktop.shared.all { window.sessions.forEach { $0.tearDown() } }
+    }
+    private let network = NWPathMonitor()
+    @MainActor private func checkConnections() {
+        for app in Desktop.shared.all {
+            for session in app.sessions where !session.isLocal {
+                session.checkTransport()
+            }
+        }
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        network.pathUpdateHandler = { [weak self] path in
+            if path.status == .satisfied {
+                Task { @MainActor in self?.checkConnections() }
+            }
+        }
+        network.start(queue: .main)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.checkConnections() }
+        }
         MainActor.assumeIsolated { AppAppearance.apply(UserDefaults.standard.string(forKey: Preferences.Keys.appearance)) }
         #if !DEBUG
-        MainActor.assumeIsolated { Updates.shared.start() }
+            MainActor.assumeIsolated { Updates.shared.start() }
         #endif
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         #if DEBUG
-        DebugDemo.dumpMenusIfRequested()
+            DebugDemo.dumpMenusIfRequested()
         #endif
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        MainActor.assumeIsolated { AppState.shared.handle(urls) }
+        MainActor.assumeIsolated { Desktop.shared.current.handle(urls) }
     }
 
     /// Like Terminal: closing the window keeps the app (and background tabs) alive.
@@ -135,6 +165,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             error.pointee = "No folder was selected." as NSString
             return
         }
-        MainActor.assumeIsolated { AppState.shared.handle(urls) }
+        MainActor.assumeIsolated { Desktop.shared.current.handle(urls) }
     }
 }

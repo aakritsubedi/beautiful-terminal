@@ -63,6 +63,36 @@ final class TerminalSession: Identifiable {
     enum SecretKind: Equatable { case password, passphrase }
     enum Kind: Equatable { case ssh, local }
 
+    var nativeSSH: Bool { !isLocal && systemArguments == nil && host.authMethod != .openSSH }
+    var systemArguments: [String]?
+    var tunnelID: UUID?
+    var filesVisible = false
+    @ObservationIgnored private var keepAlive: Task<Void, Never>?
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    private var skipStartup = false
+    var restoreDirectory: String?
+    var isPrivate = false
+    var unread = false
+    var awaitingInput: Bool {
+        if case .needsSecret = state { return true }
+        return hostKeyPrompt != nil || snippetForm != nil
+    }
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var unexpectedDrop = false
+
+    func checkTransport() {
+        guard !isLocal, state.isConnected, let connection, probeTask == nil else { return }
+        probeTask = Task { [weak self] in
+            defer { self?.probeTask = nil }
+            do { _ = try await connection.execute(":", timeout: .seconds(12)) }
+            catch {
+                guard !Task.isCancelled, self?.connection === connection else { return }
+                self?.unexpectedDrop = true
+                await connection.close()
+            }
+        }
+    }
+    func deferConnection() { cwd = restoreDirectory; skipStartup = true; state = .closed("Restored layout · reconnect to start a new shell") }
     let id = UUID()
     let kind: Kind
     var isLocal: Bool { kind == .local }
@@ -74,7 +104,9 @@ final class TerminalSession: Identifiable {
     /// (e.g. AWS: `Please login as the user "ec2-user" rather than the user "root".`).
     private(set) var suggestedUsername: String?
     private(set) var title: String
-    private(set) var cwd: String?
+    private(set) var cwd: String? {
+        didSet { if cwd != oldValue, !isPrivate, owner?.window != nil { Desktop.shared.scheduleSave() } }
+    }
     /// The last command run at the prompt, as reported by shell integration.
     private(set) var lastCommand: CommandResult?
     /// True once shell integration is installed in the remote shell.
@@ -115,7 +147,22 @@ final class TerminalSession: Identifiable {
     /// Most recent first.
     @ObservationIgnored var history: [String] = []
     @ObservationIgnored var snippetRefs: [SnippetRef] = []
-    @ObservationIgnored var onCommandSubmitted: ((String) -> Void)?
+    @ObservationIgnored var onCommandSubmitted: ((String, String?, CommandResult) -> Void)?
+    @ObservationIgnored weak var owner: AppState?
+    @ObservationIgnored private var integrationDir: URL?
+    @ObservationIgnored private var pendingCommand: (String, String?)?
+    @ObservationIgnored private var sensitive = false
+    @ObservationIgnored private var atPrompt = false
+    @ObservationIgnored private var marks: [Int] = []
+    @ObservationIgnored private var lastLine: String?
+    @ObservationIgnored private var outputRange: Range<Int>?
+    @ObservationIgnored private var startRow: Int?
+    @ObservationIgnored private var projectHistory: [String: [String]] = [:]
+    var branch: String?
+    @ObservationIgnored private var aliases: [String] = []
+    @ObservationIgnored private var branchTask: Task<Void, Never>?
+    var ghost = ""
+    var scrollback = 0
     @ObservationIgnored var onSnippetRequested: ((UUID) -> Void)?
     /// Persists a username change to the saved host.
     @ObservationIgnored var onUsernameChange: ((String) -> Void)?
@@ -126,7 +173,40 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored private var lastOutputAt: Date?
     /// Keys typed while the integration installer runs; sent once it finishes.
     @ObservationIgnored private var heldInput: [UInt8]?
-    @ObservationIgnored private var commandStartedAt: Date?
+    private(set) var commandStartedAt: Date?
+    let find = ScrollbackFind()
+    var zoom = 0
+    var awayFromBottom = false
+    var flashing = false
+    @ObservationIgnored private var flashTask: Task<Void, Never>?
+    @ObservationIgnored private var lastBell = Date.distantPast
+    func ring() {
+        guard Date().timeIntervalSince(lastBell) > 0.2 else { return }
+        lastBell = Date()
+        let mode = UserDefaults.standard.string(forKey: "bell") ?? "off"
+        if mode == "sound" || mode == "both" { NSSound.beep() }
+        if mode == "visual" || mode == "both" {
+            flashTask?.cancel()
+            flashing = true
+            flashTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(180))
+                if !Task.isCancelled { self?.flashing = false }
+            }
+        }
+    }
+    func latest() {
+        if terminalView.canScroll { terminalView.scroll(toPosition: 1) }
+        awayFromBottom = false
+    }
+    func syncScroll() {
+        let away = terminalView.canScroll && terminalView.scrollPosition < 1
+        if away != awayFromBottom { awayFromBottom = away }
+        if find.visible { find.top = terminalView.getTerminal().buffer.yDisp }
+    }
+    func rememberDirectory() {
+        guard isLocal, systemArguments == nil,!isPrivate, owner != nil,!Desktop.shared.testing, let cwd else { return }
+        RecentFolders.shared.remember(cwd)
+    }
 
     convenience init(local options: LocalLaunchOptions, theme: TerminalTheme, fontSize: CGFloat) {
         self.init(host: .local, theme: theme, fontSize: fontSize, kind: .local)
@@ -138,9 +218,10 @@ final class TerminalSession: Identifiable {
         self.host = host
         self.kind = kind
         self.title = host.name
-        self.terminalView = TerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        self.terminalView = DeveloperTerminal(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         let bridge = TerminalBridge(session: self)
         self.bridge = bridge
+        (terminalView as? DeveloperTerminal)?.session = self
         terminalView.terminalDelegate = bridge
         apply(theme: theme, fontSize: fontSize)
         installKeyMonitor()
@@ -164,23 +245,135 @@ final class TerminalSession: Identifiable {
             let text = String(decoding: data, as: UTF8.self)
             MainActor.assumeIsolated { self?.setDirectory(text) }
         }
+        term.registerOscHandler(code: 7778) { [weak self] data in
+            let names = String(decoding: data.prefix(8192), as: UTF8.self).split(separator: " ").map(String.init)
+            MainActor.assumeIsolated {
+                self?.aliases = names.filter { $0.allSatisfy { $0.isLetter || $0.isNumber || "._-".contains($0) } }
+            }
+        }
         term.registerOscHandler(code: 7777) { _ in }
     }
 
     private func shellMark(_ text: String) {
         let parts = text.split(separator: ";", omittingEmptySubsequences: false)
+        guard systemArguments == nil else { return }
+        if parts.first == "C" { atPrompt = false; commandStartedAt = Date(); return }
         guard parts.first == "D" else { return }
-        guard let started = commandStartedAt else { return }
+        atPrompt = true
+        if isLocal, systemArguments == nil, !isPrivate {
+            refreshLocalInfo()
+            branchTask?.cancel()
+            if let cwd {
+                branchTask = Task { [weak self] in
+                    let cmd = "cd " + CompletionEngine.shellPath(cwd) + " && GIT_OPTIONAL_LOCKS=0 git status --porcelain=v1 --branch | head -2"
+                    let lines = await LocalCommandRunner().run(cmd)?.split(separator: "\n") ?? []
+                    guard !Task.isCancelled else { return }
+                    self?.branch = lines.first.map { String($0.dropFirst(3)).components(separatedBy: "...")[0] + (lines.count > 1 ? "*" : "") }
+                }
+            }
+        }
+        integrationActive = true
+        let end = absoluteCursorRow
+        marks.append(end)
+        if marks.count > 1000 { marks.removeFirst(100) }
+        if let startRow, startRow < end { outputRange = (startRow + 1) ..< end } else { outputRange = nil }
+        startRow = nil
+        tracker.reset()
+        sensitive = false
+        guard let started = commandStartedAt else { pendingCommand = nil; return }
         commandStartedAt = nil
         let code = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
-        lastCommand = CommandResult(exitCode: code, duration: Date().timeIntervalSince(started))
+        let result = CommandResult(exitCode: code, duration: Date().timeIntervalSince(started))
+        lastCommand = result
+        lastLine = pendingCommand?.0
+        if let (line, dir) = pendingCommand, !isPrivate {
+            onCommandSubmitted?(line, dir, result)
+            if let dir { projectHistory[dir] = Array(([line] + (projectHistory[dir] ?? [])).prefix(50)) }
+            commandSubmitted(line)
+        }
+        pendingCommand = nil
+    }
+
+    func seedHistory(_ entries: [HistoryEntry], imported: [String]) {
+        forgetHistory()
+        guard !isPrivate else { return }
+        history = entries.map(\.command) + imported
+        for item in entries {
+            guard let path = item.directory, (projectHistory[path]?.count ?? 0) < 50 else { continue }
+            projectHistory[path, default: []].append(item.command)
+        }
+    }
+    var rankedHistory: [String] {
+        guard !isPrivate, !UserDefaults.standard.bool(forKey: "hide.history") else { return [] }
+        return (projectHistory[cwd ?? ""] ?? []) + history
+    }
+
+    func forgetHistory() {
+        history.removeAll()
+        projectHistory.removeAll()
+        lastLine = nil
+        outputRange = nil
+        completionTask?.cancel()
+        completion.hide()
+    }
+
+    // SwiftTerm numbers invariant rows monotonically, even when old lines
+    // roll out of the ring buffer. Locate its upper bound with a bounded search.
+    @ObservationIgnored private var lastEnd = 0
+    private var absoluteCursorRow: Int {
+        let term = terminalView.getTerminal()
+        let start = term.buffer.yDisp + term.buffer.y
+        var lo = max(start, lastEnd)
+        if term.getScrollInvariantLine(row: lo) == nil {
+            if term.getScrollInvariantLine(row: start) != nil { lo = start }
+            else if let update = term.getScrollInvariantUpdateRange() { lo = update.endY }
+        }
+        guard term.getScrollInvariantLine(row: lo) != nil else { return start }
+        var step = 1
+        while term.getScrollInvariantLine(row: lo + step) != nil { step *= 2 }
+        var hi = lo + step
+        while hi - lo > 1 {
+            let mid = (hi + lo) / 2
+            if term.getScrollInvariantLine(row: mid) == nil { hi = mid } else { lo = mid }
+        }
+        lastEnd = lo
+        return max(start, hi - term.rows + term.buffer.y)
+    }
+
+    func jump(_ delta: Int) {
+        let term = terminalView.getTerminal()
+        let y = term.buffer.yDisp + max(0, lastEnd + 1 - term.rows - scrollback)
+        let current = marks.last ?? y
+        if delta < 0 {
+            let previous = marks.last { $0 < (terminalView.scrollPosition >= 1 ? current : y) } ?? 0
+            if previous < y { terminalView.scrollUp(lines: y - previous) }
+        }
+        else if let next = marks.first(where: {$0 > y}) { terminalView.scrollDown(lines: next - y) }
+        else { terminalView.scroll(toPosition: 1) }
+    }
+
+    func copyLast(_ output: Bool) {
+        guard let lastLine else { NSSound.beep(); return }
+        if !output { copyString(lastLine); return }
+        guard let outputRange else { return }
+        let term = terminalView.getTerminal()
+        copyString(outputRange.compactMap { term.getScrollInvariantLine(row: $0)?.translateToString(trimRight: true) }.joined(separator: "\n"))
     }
 
     // MARK: - Appearance
 
     func apply(theme: TerminalTheme, fontSize: CGFloat) {
+        let override = UserDefaults.standard.integer(forKey: "size." + host.id.uuidString)
+        let base = override > 0 ? CGFloat(min(28, max(9, override))) : fontSize
+        let fontSize = min(48, max(9, base + CGFloat(zoom) + (owner?.presenting == true ? 6 : 0)))
         self.fontSize = fontSize
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let d = UserDefaults.standard
+        let font = TerminalOptionsUI.font(fontSize)
+        let historySize = d.object(forKey: "scrollback") as? Int ?? 10000
+        if scrollback != historySize { terminalView.getTerminal().changeHistorySize(historySize); scrollback = historySize }
+        let cursor = (d.bool(forKey: "blink") ? "blink" : "steady") + (d.string(forKey: "cursor") ?? "Block")
+        terminalView.getTerminal().setCursorStyle(CursorStyle.from(string: cursor) ?? .steadyBlock)
+        for bar in terminalView.subviews.compactMap({$0 as? NSScroller}) { bar.isHidden = d.bool(forKey: "hideScroll") || !bar.isEnabled }
         if terminalView.font != font {
             terminalView.font = font
             // SwiftTerm's font setter measures the full width. Its frame setter
@@ -188,10 +381,10 @@ final class TerminalSession: Identifiable {
             terminalView.setFrameSize(terminalView.frame.size)
         }
         terminalView.installColors(theme.swiftTermColors)
-        terminalView.nativeBackgroundColor = theme.background
-        terminalView.nativeForegroundColor = theme.foreground
+        terminalView.nativeBackgroundColor = TerminalOptionsUI.color("backgroundColor") ?? theme.background
+        terminalView.nativeForegroundColor = TerminalOptionsUI.foreground(theme)
         terminalView.caretColor = theme.cursor
-        terminalView.selectedTextBackgroundColor = theme.selection
+        terminalView.selectedTextBackgroundColor = TerminalOptionsUI.color("selectionColor") ?? theme.selection
         terminalView.optionAsMetaKey = true
     }
 
@@ -200,6 +393,7 @@ final class TerminalSession: Identifiable {
     /// Label for the tab: the host for SSH; the running program or folder for local shells.
     var tabTitle: String {
         guard isLocal else { return host.name }
+        if let alias = systemArguments?.last { return (tunnelID == nil ? "SSH · " : "Tunnel · ") + alias }
         return foregroundProcess ?? LocalProcessInfo.shortName(cwd)
     }
 
@@ -212,9 +406,18 @@ final class TerminalSession: Identifiable {
     func connect() {
         if isLocal { startLocal(); return }
         #if DEBUG
-        if DebugDemo.askSecret { state = .needsSecret(kind: .password, message: nil); return }
+            if DebugDemo.askSecret { state = .needsSecret(kind: .password, message: nil); return }
         #endif
+        systemArguments = nil
         switch host.authMethod {
+        case .openSSH:
+            guard let args = OpenSSHLaunch.arguments(host) else {
+                state = .failed("Check the SSH hostname, username and port.")
+                return
+            }
+            systemArguments = args
+            modesForSystemSSH()
+            startLocal()
         case .password:
             let saved = KeychainStore.get(KeychainStore.Account.password(host: host.id))
             guard let saved, !saved.isEmpty else {
@@ -225,6 +428,12 @@ final class TerminalSession: Identifiable {
         case .key:
             connect(password: nil, passphrase: KeychainStore.get(KeychainStore.Account.passphrase(host: host.id)))
         }
+    }
+
+    private func modesForSystemSSH() {
+        owner?.modes[id] = .terminal
+        filesVisible = false
+        forgetHistory()
     }
 
     /// Called from the inline password/passphrase prompt.
@@ -258,9 +467,10 @@ final class TerminalSession: Identifiable {
                     decideHostKey: { [weak self] prompt in
                         await self?.askHostKey(prompt) ?? false
                     })
-                guard let self else { await conn.close(); return }
+                guard let self, !Task.isCancelled else { await conn.close(); return }
                 await self.didConnect(conn)
             } catch {
+                if Task.isCancelled { return }
                 self?.didFail(error, usedPassword: password != nil)
             }
         }
@@ -268,6 +478,7 @@ final class TerminalSession: Identifiable {
 
     private func didConnect(_ conn: SSHConnection) async {
         connection = conn
+        unexpectedDrop = false
         engine = CompletionEngine(remote: conn)
         state = .connected
         tracker.reset()
@@ -275,8 +486,18 @@ final class TerminalSession: Identifiable {
         commandStartedAt = nil
         integrationActive = false
         stats.start(connection: conn)
-        conn.onDisconnect { [weak self] in
-            Task { @MainActor in self?.didClose(nil) }
+        let seconds = UserDefaults.standard.object(forKey: "keepalive") as? Int ?? 30
+        if seconds > 0 {
+            keepAlive = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    guard !Task.isCancelled, self?.connection === conn else { return }
+                    self?.checkTransport()
+                }
+            }
+        }
+        conn.onDisconnect { [weak self, weak conn] in
+            Task { @MainActor in if let conn, self?.connection === conn { self?.didClose("Transport ended") } }
         }
 
         let (stream, continuation) = AsyncStream<[UInt8]>.makeStream()
@@ -292,16 +513,16 @@ final class TerminalSession: Identifiable {
             try await conn.runShell(
                 cols: cols, rows: rows,
                 onReady: { [weak self] handle in
-                    Task { @MainActor in self?.shellReady(handle) }
+                    Task { @MainActor in if self?.connection === conn { self?.shellReady(handle) } }
                 },
                 onOutput: { buffer in
                     continuation.yield(Array(buffer.readableBytesView))
                 })
             continuation.finish()
-            didClose(nil)
+            if connection === conn { didClose(unexpectedDrop || !conn.isConnected ? "Transport ended" : nil) }
         } catch {
             continuation.finish()
-            didClose(error.localizedDescription)
+            if connection === conn { didClose(error.localizedDescription) }
         }
     }
 
@@ -309,7 +530,7 @@ final class TerminalSession: Identifiable {
         shell = handle
         let term = terminalView.getTerminal()
         handle.resize(cols: term.cols, rows: term.rows)
-        terminalView.window?.makeFirstResponder(terminalView)
+        focusTerminal()
         let mode = Preferences.current.serverIntegration
         guard mode != .off, let conn = connection else {
             runStartupActions(handle)
@@ -322,11 +543,11 @@ final class TerminalSession: Identifiable {
     }
 
     private func runStartupActions(_ handle: ShellHandle) {
-        if let dir = host.defaultDirectory, !dir.isEmpty {
+        if let dir = restoreDirectory ?? host.defaultDirectory, !dir.isEmpty, !dir.contains(where: \.isNewline) {
             handle.send("cd \(CompletionEngine.shellPath(dir))\n")
             if !integrationActive { cwd = dir }
         }
-        if let cmd = host.startupCommand, !cmd.isEmpty {
+        if !skipStartup, let cmd = host.startupCommand, !cmd.isEmpty {
             handle.send(cmd + "\n")
         }
     }
@@ -366,10 +587,17 @@ final class TerminalSession: Identifiable {
 
     // MARK: - Local shell
 
-    private func startLocal() {
-        let launch = LocalShellLaunch.make(shellOverride: Preferences.current.shellPath,
-                                           directory: cwd ?? localOptions.directory,
-                                           environment: ProcessInfo.processInfo.environment)
+    var promptCount: Int { marks.count }
+    func startLocal(_ override: LocalShellLaunch? = nil) {
+        var launch = override ?? LocalShellLaunch.make(shellOverride: Preferences.current.shellPath,
+                                                       directory: cwd ?? localOptions.directory,
+                                                       environment: ProcessInfo.processInfo.environment)
+        if let systemArguments {
+            launch.directory = NSHomeDirectory()
+            launch.executable = "/usr/bin/ssh"
+            launch.execName = "ssh"
+            launch.args = systemArguments
+        } else { integrationDir = try? LocalIntegration.prepare(&launch, enabled: override != nil || !UserDefaults.standard.bool(forKey: "disableHooks")) }
         let shell = LocalShell()
         shell.onOutput = { [weak self] bytes in
             MainActor.assumeIsolated { self?.receive(bytes) }
@@ -391,19 +619,21 @@ final class TerminalSession: Identifiable {
         localShell = shell
         self.shell = shell
         shellName = (launch.executable as NSString).lastPathComponent
-        cwd = launch.directory
+        cwd = systemArguments == nil ? launch.directory : nil
+        rememberDirectory()
         foregroundProcess = nil
-        engine = CompletionEngine(remote: LocalCommandRunner())
+        engine = systemArguments == nil ? CompletionEngine(remote: LocalCommandRunner()) : nil
         tracker.reset()
         state = .connected
         if let command = localOptions.command, !command.isEmpty {
             localOptions.command = nil
             shell.send(Array((command + "\n").utf8))
         }
-        terminalView.window?.makeFirstResponder(terminalView)
+        focusTerminal()
     }
 
     private func localExited(_ status: Int32?) {
+        if let integrationDir { try? FileManager.default.removeItem(at: integrationDir); self.integrationDir = nil }
         localShell = nil
         shell = nil
         foregroundProcess = nil
@@ -412,12 +642,12 @@ final class TerminalSession: Identifiable {
         let (clean, message) = LocalShell.describe(status: status)
         state = .closed(clean ? nil : message)
         terminalView.feed(text: "\r\n\u{1b}[2m[\(message)]\u{1b}[0m\r\n")
-        onLocalExit?(clean && !localOptions.keepOpenOnExit)
+        if isLocal { onLocalExit?(clean && !localOptions.keepOpenOnExit) }
     }
 
     /// Re-reads the shell's working directory and foreground program from the kernel.
     func refreshLocalInfo() {
-        guard let shell = localShell, shell.isRunning else { return }
+        guard systemArguments == nil, let shell = localShell, shell.isRunning else { return }
         var dirPID = shell.pid
         var running: String?
         if let fg = LocalProcessInfo.foregroundGroup(ptyFD: shell.ptyFD), fg != shell.pid {
@@ -428,7 +658,7 @@ final class TerminalSession: Identifiable {
                 running = name
             }
         }
-        if let dir = LocalProcessInfo.currentDirectory(of: dirPID), dir != cwd { cwd = dir }
+        if let dir = LocalProcessInfo.currentDirectory(of: dirPID), dir != cwd { cwd = dir; rememberDirectory() }
         if running != foregroundProcess { foregroundProcess = running }
     }
 
@@ -487,13 +717,24 @@ final class TerminalSession: Identifiable {
         shell?.finish()
         shell = nil
         completion.hide()
+        keepAlive?.cancel()
+        probeTask?.cancel()
         state = .closed(reason)
+        if reason != nil && UserDefaults.standard.bool(forKey: "autoRetry") && suggestedUsername == nil {
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self, case .closed = self.state else { return }
+                self.skipStartup = true
+                self.restoreDirectory = self.cwd
+                self.reconnect()
+            }
+        }
         terminalView.feed(text: "\r\n\u{1b}[2m Connection closed\(reason.map { ": \($0)" } ?? "").\u{1b}[0m\r\n")
     }
 
     func reconnect() {
         disconnect()
-        if isLocal { terminalView.feed(text: "\r\n") }
+        terminalView.feed(text: isLocal ? "\r\n" : "\r\n── New SSH session ──\r\n")
         connect()
     }
 
@@ -524,6 +765,13 @@ final class TerminalSession: Identifiable {
     }
 
     func disconnect() {
+        probeTask?.cancel()
+        probeTask = nil
+        branchTask?.cancel()
+        completionTask?.cancel()
+        retry?.cancel()
+        keepAlive?.cancel()
+        if hostKeyContinuation != nil { resolveHostKey(false) }
         shellTask?.cancel()
         outputTask?.cancel()
         integrationTask?.cancel()
@@ -531,10 +779,14 @@ final class TerminalSession: Identifiable {
         if installerFilter.isActive { _ = installerFilter.abandon() }
         heldInput = nil
         integrationActive = false
+        atPrompt = false
+        pendingCommand = nil
+        tracker.reset()
         commandStartedAt = nil
         stats.stop()
         let shell = self.shell
         self.shell = nil
+        if let integrationDir { try? FileManager.default.removeItem(at: integrationDir); self.integrationDir = nil }
         localShell = nil
         foregroundProcess = nil
         shell?.finish()
@@ -545,6 +797,7 @@ final class TerminalSession: Identifiable {
     }
 
     func tearDown() {
+        if find.visible { find.close() }
         disconnect()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -554,7 +807,7 @@ final class TerminalSession: Identifiable {
 
     private func askHostKey(_ prompt: HostKeyPrompt) async -> Bool {
         #if DEBUG
-        if DebugDemo.autoTrustHostKeys && prompt.previousFingerprint == nil { return true }
+            if DebugDemo.autoTrustHostKeys && prompt.previousFingerprint == nil { return true }
         #endif
         return await withCheckedContinuation { cont in
             hostKeyContinuation?.resume(returning: false)
@@ -573,8 +826,22 @@ final class TerminalSession: Identifiable {
 
     private func receive(_ bytes: [UInt8]) { receive(bytes[...]) }
 
+    // Only recover a recalled/edit-completed line when the prompt prefix and
+    // cursor agree and the entire input is visible on one line.
+    @ObservationIgnored private var inputPrefix: String?
+    private func visibleInput() -> String? {
+        let term = terminalView.getTerminal()
+        let cursor = term.getCursorLocation()
+        guard cursor.x > 0, cursor.x < term.cols,
+              let row = term.getLine(row: cursor.y) else { return nil }
+        let text = row.translateToString(endCol: cursor.x, skipNullCellsFollowingWide: true)
+        guard row.translateToString(trimRight: true, startCol: cursor.x).isEmpty else { return nil }
+        return text
+    }
+
     private func receive(_ bytes: ArraySlice<UInt8>) {
         lastOutputAt = Date()
+        if owner?.activeSession !== self && !unread { unread = true }
         if installerFilter.isActive {
             let (show, finished) = installerFilter.process(bytes)
             if !show.isEmpty { terminalView.feed(byteArray: show[...]) }
@@ -586,6 +853,16 @@ final class TerminalSession: Identifiable {
             return
         }
         terminalView.feed(byteArray: bytes)
+        if atPrompt, !tracker.isReliable, !sensitive, !isInFullScreenApp, let inputPrefix, !inputPrefix.isEmpty,
+           let line = visibleInput(), line.hasPrefix(inputPrefix), !cursorLineLooksLikeSecretPrompt {
+            let recalled = String(line.dropFirst(inputPrefix.count))
+            if !recalled.isEmpty && history.contains(recalled) {
+                tracker.reset()
+                tracker.feed(recalled.utf8)
+                scheduleCompletion()
+            }
+        }
+        if systemArguments != nil { return }
         if isLocal {
             scheduleLocalInfoRefresh()
         } else if suggestedUsername == nil, greeting.utf8.count < 4096 {
@@ -607,13 +884,42 @@ final class TerminalSession: Identifiable {
             heldInput! += bytes
             return
         }
+        if systemArguments != nil || isInFullScreenApp || (integrationActive && !atPrompt) {
+            completion.hide()
+            ghost = ""
+            shell.send(bytes)
+            return
+        }
+        if atPrompt, tracker.isReliable, tracker.isEmpty { inputPrefix = visibleInput() }
+        if cursorLineLooksLikeSecretPrompt { sensitive = true }
+        if sensitive {
+            completionTask?.cancel()
+            completion.hide()
+            ghost = ""
+            tracker.reset()
+            if bytes.contains(13) || bytes.contains(10) || bytes.contains(3) {
+                sensitive = false
+                atPrompt = false
+                pendingCommand = nil
+                commandStartedAt = Date()
+            }
+            shell.send(bytes)
+            return
+        }
         for event in tracker.feed(bytes) {
             switch event {
             case .submitted(let line):
                 completion.hide()
                 if line.map({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? true { commandStartedAt = Date() }
-                if let line { commandSubmitted(line) }
+                startRow = absoluteCursorRow
+                if atPrompt, !sensitive, !isPrivate, let line, HistoryPolicy.allows(line, exclusions: UserDefaults.standard.string(forKey: "exclude") ?? "") {
+                    pendingCommand = (line, cwd)
+                } else { pendingCommand = nil }
+                if !integrationActive, !isLocal, let line { trackDirectoryChange(line) }
+                atPrompt = false
+                sensitive = false
             case .interrupted:
+                sensitive = false
                 completion.hide()
             }
         }
@@ -625,14 +931,15 @@ final class TerminalSession: Identifiable {
 
     /// Inserts a command at the prompt (optionally executing it). Clears the
     /// current line first so snippets never get appended to half-typed text.
-    func insertCommand(_ command: String, execute: Bool) {
+    func insertCommand(_ command: String, execute: Bool, sensitive: Bool = false) {
         guard state == .connected else { return }
         if !tracker.isEmpty {
             handleUserInput([0x05]) // ^E: go to end
             handleUserInput(Array(repeating: 0x7F, count: tracker.line.count))
         }
+        if sensitive { self.sensitive = true }
         sendText(command + (execute ? "\r" : ""))
-        terminalView.window?.makeFirstResponder(terminalView)
+        focusTerminal()
     }
 
     func resized(cols: Int, rows: Int) {
@@ -645,18 +952,24 @@ final class TerminalSession: Identifiable {
     func setTitle(_ t: String) { if !t.isEmpty { title = t } }
 
     func setDirectory(_ dir: String?) {
-        guard !isLocal, let dir, let path = WorkingDirectoryReport.path(from: dir), path != cwd else { return }
+        guard nativeSSH, let dir, let path = WorkingDirectoryReport.path(from: dir), path != cwd else { return }
         cwd = path
     }
 
     private func commandSubmitted(_ line: String) {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
-        history.removeAll { $0 == trimmed }
+        // Repeated commands contribute to ranking.
         history.insert(trimmed, at: 0)
+        if owner != nil {
+            for peer in Desktop.shared.all.flatMap(\.sessions) where peer !== self && peer.host.id == host.id && !peer.isPrivate && peer.systemArguments == nil {
+                peer.history = Array(([trimmed] + peer.history).prefix(1000))
+                if let dir = pendingCommand?.1 { peer.projectHistory[dir] = Array(([trimmed] + (peer.projectHistory[dir] ?? [])).prefix(50)) }
+            }
+        }
         if history.count > 1000 { history.removeLast(history.count - 1000) }
-        onCommandSubmitted?(trimmed)
-        if !isLocal && !integrationActive { trackDirectoryChange(trimmed) }
+
+
         Task { await engine?.invalidateCache() }
     }
 
@@ -688,19 +1001,23 @@ final class TerminalSession: Identifiable {
 
     func scheduleCompletion(force: Bool = false) {
         completionTask?.cancel()
-        guard autocompleteEnabled, state == .connected, let engine else { completion.hide(); return }
+        ghost = ""
+        guard !find.visible,!sensitive, (!integrationActive || atPrompt), !cursorLineLooksLikeSecretPrompt, (autocompleteEnabled || (force && systemArguments == nil)), state == .connected, let engine else { completion.hide(); return }
         guard tracker.isReliable, tracker.isAtEnd, !isInFullScreenApp else { completion.hide(); return }
         let line = tracker.textBeforeCursor
+        if line.utf8.count > 2048 { completion.hide(); return }
         if line.trimmingCharacters(in: .whitespaces).isEmpty && !force { completion.hide(); return }
 
-        let cwd = self.cwd, history = self.history, snippets = self.snippetRefs
+        let cwd = self.cwd, history = rankedHistory, snippets = self.snippetRefs
         completionTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(45))
+            try? await Task.sleep(for: .milliseconds(UserDefaults.standard.object(forKey: "delay") as? Int ?? 65))
             guard !Task.isCancelled else { return }
-            let results = await engine.suggestions(lineBeforeCursor: line, cwd: cwd, history: history, snippets: snippets)
+            let results = await engine.suggestions(lineBeforeCursor: line, cwd: cwd, history: history, snippets: snippets, aliases: self?.aliases ?? []).filter {
+                !UserDefaults.standard.bool(forKey: "hide." + $0.kind.rawValue)
+            }
             guard !Task.isCancelled, let self else { return }
             // The line may have changed while we were waiting on the remote.
-            guard self.tracker.textBeforeCursor == line, !self.cursorLineLooksLikeSecretPrompt else { return }
+            guard !self.find.visible, !self.sensitive, self.tracker.textBeforeCursor == line, !self.cursorLineLooksLikeSecretPrompt else { return }
             if results.isEmpty {
                 self.completion.hide()
             } else {
@@ -710,6 +1027,9 @@ final class TerminalSession: Identifiable {
                 if previous == nil { self.completion.userNavigated = false }
                 self.completion.query = CompletionEngine.context(for: line).current
                 self.updateCaret()
+                if !UserDefaults.standard.bool(forKey: "noGhost"), let cmd = results.first(where: {$0.kind == .history && $0.insertText.hasPrefix(line)}) {
+                    self.ghost = String(cmd.insertText.dropFirst(line.count))
+                }
                 self.completion.isVisible = true
             }
         }
@@ -728,19 +1048,26 @@ final class TerminalSession: Identifiable {
 
     /// Gives keyboard focus back to the terminal (after an inline panel closes).
     func focusTerminal() {
+        guard !find.visible else { return }
+        if let owner, owner.activeSession !== self || owner.panel != nil || owner.drawer != nil || owner.showPalette { return }
         terminalView.window?.makeFirstResponder(terminalView)
     }
 
     /// Raw text of the token under the cursor as typed (including quotes/escapes).
     private var rawCurrentToken: String {
         let text = tracker.textBeforeCursor
-        guard let lastSpace = text.lastIndex(where: { $0 == " " }) else { return text }
-        // A backslash-escaped space belongs to the token.
-        if lastSpace > text.startIndex, text[text.index(before: lastSpace)] == "\\" {
-            let ctx = CompletionEngine.context(for: text)
-            return String(text.suffix(ctx.current.count + ctx.current.filter { $0 == " " }.count))
+        var quote: Character?
+        var escaped = false
+        var token = ""
+        for c in text {
+            if !escaped && quote == nil && c.isWhitespace { token = ""; continue }
+            token.append(c)
+            if escaped { escaped = false }
+            else if c == "\\" { escaped = true }
+            else if c == quote { quote = nil }
+            else if quote == nil && (c == "'" || c == "\"" ) { quote = c }
         }
-        return String(text[text.index(after: lastSpace)...])
+        return token
     }
 
     static func escapeForShell(_ s: String) -> String {
@@ -796,6 +1123,11 @@ final class TerminalSession: Identifiable {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             // Local monitors run on the main thread; pass only Sendable values across.
+            if self.terminalView.window?.firstResponder === self.terminalView, event.window === self.terminalView.window {
+                let side = event.modifierFlags.rawValue & 0x40 != 0 ? "rightMeta" : "leftMeta"
+                self.terminalView.optionAsMetaKey = !UserDefaults.standard.bool(forKey: side)
+                if ShortcutStore.shared.perform(event, in: self) { return nil }
+            }
             let keyCode = event.keyCode, flags = event.modifierFlags, windowNumber = event.windowNumber
             let consumed = MainActor.assumeIsolated {
                 self.handleKey(keyCode: keyCode, flags: flags, windowNumber: windowNumber)
@@ -821,6 +1153,8 @@ final class TerminalSession: Identifiable {
         guard completion.isVisible, !completion.suggestions.isEmpty else { return false }
         guard mods.isDisjoint(with: [.command, .control, .option]) else { completion.hide(); return false }
 
+        if keyCode == 124 && !ghost.isEmpty { let suffix = ghost; completion.hide(); sendText(suffix); return true }
+        if keyCode == 48 && UserDefaults.standard.bool(forKey: "nativeTab") { completion.hide(); return false }
         switch keyCode {
         case 125: completion.move(1); return true // ↓
         case 126: completion.move(-1); return true // ↑
@@ -869,7 +1203,7 @@ final class TerminalBridge: NSObject, TerminalViewDelegate {
         MainActor.assumeIsolated { session?.handleUserInput(bytes) }
     }
 
-    func scrolled(source: TerminalView, position: Double) {}
+    func scrolled(source: TerminalView, position: Double) { MainActor.assumeIsolated { session?.syncScroll() } }
 
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
         if let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
@@ -877,10 +1211,10 @@ final class TerminalBridge: NSObject, TerminalViewDelegate {
         }
     }
 
-    func bell(source: TerminalView) {}
+    func bell(source: TerminalView) { MainActor.assumeIsolated { session?.ring() } }
 
     func clipboardCopy(source: TerminalView, content: Data) {
-        if let s = String(data: content, encoding: .utf8) {
+        if UserDefaults.standard.bool(forKey: "clipboardWrites"), let s = String(data: content, encoding: .utf8) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(s, forType: .string)
         }
@@ -899,14 +1233,19 @@ final class TerminalBridge: NSObject, TerminalViewDelegate {
 extension TerminalSession {
     /// Clears the screen and scrollback, then asks the shell to redraw its prompt.
     func clearScrollback() {
+        if find.visible { find.close() }
+        marks.removeAll()
+        lastEnd = 0
+        outputRange = nil
         terminalView.feed(text: "\u{1b}[H\u{1b}[2J\u{1b}[3J")
         if state == .connected, !terminalView.getTerminal().isCurrentBufferAlternate { shell?.send([0x0C]) }
-        terminalView.window?.makeFirstResponder(terminalView)
+        focusTerminal()
     }
 
     func showFindBar() {
-        let item = NSMenuItem()
-        item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
-        terminalView.performFindPanelAction(item)
+        find.open(self)
+    }
+    func findNext(_ delta: Int) {
+        if !find.visible { showFindBar() } else { find.move(delta) }
     }
 }

@@ -167,6 +167,7 @@ actor CompletionEngine {
         cwd: String?,
         history: [String],
         snippets: [SnippetRef],
+        aliases: [String] = [],
         limit: Int = 40
     ) async -> [Suggestion] {
         let ctx = Self.context(for: lineBeforeCursor)
@@ -179,7 +180,8 @@ actor CompletionEngine {
             for (rank, cmd) in history.enumerated() where cmd.hasPrefix(lineBeforeCursor) && cmd != lineBeforeCursor {
                 guard seen.insert(cmd).inserted else { continue }
                 var s = Suggestion(kind: .history, insertText: cmd, display: cmd, detail: nil, appendSpace: false, replacesLine: true)
-                s.score = Suggestion.Kind.history.basePriority + 20 - Double(min(rank, 20))
+                let frequency = history.lazy.filter { $0 == cmd }.prefix(12).count
+                s.score = Suggestion.Kind.history.basePriority + 20 + Double(frequency) - Double(min(rank, 20))
                 results.append(s)
                 if seen.count >= 5 { break }
             }
@@ -194,7 +196,46 @@ actor CompletionEngine {
             results += await pathSuggestions(for: ctx.current, cwd: cwd, foldersOnly: false)
         }
 
-        return Self.rank(results, query: ctx.current, limit: limit)
+        if ctx.isCommandPosition {
+            results += aliases.map { Suggestion(kind: .command, insertText: $0, display: $0, detail: "Shell alias") }
+        }
+        if ctx.current.hasPrefix("$") {
+            let names = await runCached("env | cut -d= -f1", cwd: nil)
+            results += names.filter { $0.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil }.map { Suggestion(kind: .command, insertText: "$" + $0, display: "$" + $0, detail: "Environment") }
+        }
+        if let command = ctx.tokens.first {
+            var candidates: [String] = []
+            var source = "Project"
+            switch command {
+            case "npm", "pnpm", "yarn", "bun":
+                let lines = await runCached("head -c 131072 package.json 2>/dev/null", cwd: cwd)
+                if let json = try? JSONSerialization.jsonObject(with: Data(lines.joined(separator: "\n").utf8)) as? [String: Any], let scripts = json["scripts"] as? [String: Any] {
+                    candidates = Array(scripts.keys)
+                    source = "Package script"
+                }
+            case "make", "gmake":
+                candidates = await runCached("for f in GNUmakefile makefile Makefile; do if [ -f \"$f\" ]; then awk -F: '/^[[:alnum:]_.-]+:/ { print $1 }' \"$f\" | head -200; break; fi; done", cwd: cwd)
+                source = "Make target"
+            case "source", ".":
+                candidates = await runCached("for f in .venv/bin/activate venv/bin/activate */bin/activate; do [ -f \"$f\" ] && echo \"$f\"; done", cwd: cwd)
+                source = "Virtual environment"
+            case "kubectl", "k":
+                let previous = ctx.tokens.last ?? ""
+                if ["--context", "use-context"].contains(previous) {
+                    candidates = await runCached("kubectl config get-contexts -o name", cwd: cwd)
+                    source = "Kubernetes context"
+                } else if ["-n", "--namespace"].contains(previous) {
+                    candidates = await runCached("kubectl get namespaces -o custom-columns=NAME:.metadata.name --no-headers --request-timeout=2s", cwd: cwd)
+                    source = "Namespace"
+                } else if ["logs", "pods", "pod", "exec", "port-forward"].contains(previous) {
+                    candidates = await runCached("kubectl get pods -o custom-columns=NAME:.metadata.name --no-headers --request-timeout=2s", cwd: cwd)
+                    source = "Pod"
+                }
+            default: break
+            }
+            results += Set(candidates).map { Suggestion(kind: .argument, insertText: $0, display: $0, detail: source, score: 105) }
+        }
+        return Self.rank(results.filter { !$0.insertText.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }, query: ctx.current, limit: limit)
     }
 
     private func commandSuggestions(prefix: String, history: [String], snippets: [SnippetRef]) -> [Suggestion] {

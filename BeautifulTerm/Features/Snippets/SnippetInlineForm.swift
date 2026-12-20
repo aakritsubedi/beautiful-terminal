@@ -105,7 +105,7 @@ final class SnippetForm {
         snippet.lastUsedAt = .now
         try? snippet.modelContext?.save()
         session.snippetForm = nil
-        session.insertCommand(command, execute: execute)
+        session.insertCommand(command, execute: execute, sensitive: template.inputVariables.contains { $0.isSecret })
         session.focusTerminal()
     }
 

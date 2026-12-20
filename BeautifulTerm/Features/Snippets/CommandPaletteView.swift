@@ -45,11 +45,25 @@ struct CommandPaletteView: View {
         }
         let actions: [(String, String, () -> Void)] = [
             ("New Terminal Tab", "apple.terminal", { app.openLocal() }),
+            ("New Window","macwindow.badge.plus",{ Desktop.shared.newWindow() }),
+            ("Search Tabs","rectangle.on.rectangle",{ app.panel = .findTab }),
+            ("Command History","clock.arrow.circlepath",{ app.panel = .history }),
+            ("Workspaces","square.grid.2x2",{ app.panel = .workspace }),
+            ("SSH & Port Forwarding","network",{ app.panel = .remote }),
+            ("Keyboard Shortcuts","keyboard",{ app.panel = .shortcuts }),
+            ("Split Right","rectangle.split.2x1",{ app.split(true) }),
+            ("Split Below","rectangle.split.1x2",{ app.split(false) }),
+            ("Recent Directories", "clock", { app.panel = .directories }),
+            ("Reveal in Finder", "folder", { app.openFolder(reveal:true) }),
+            ("Open Folder in Editor", "chevron.left.forwardslash.chevron.right", { app.openFolder(reveal:false) }),
+            ("Focus Mode", "viewfinder", { app.focusMode.toggle() }),
+            ("Presentation Mode", "display", { app.togglePresentation() }),
+            ("Shortcut Cheat Sheet", "keyboard", { app.panel = .cheatSheet }),
             ("New Host…", "plus.circle", { app.drawer = .host(nil) }),
             ("Import from SSH Config…", "square.and.arrow.down", { app.showImport = true }),
             ("Open Snippet Library", "curlybraces.square", { app.selection = .snippets }),
             ("Go Home", "square.grid.2x2", { app.selection = .home }),
-        ] + (app.activeSession.map { s in s.isLocal ? [
+        ] + (app.activeSession.map { s in !s.nativeSSH ? [
             ("Restart Shell", "arrow.clockwise", { s.reconnect() }),
             ("Clear Scrollback", "eraser", { s.clearScrollback() }),
         ] : [

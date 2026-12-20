@@ -12,14 +12,16 @@ struct RootView: View {
 
     /// Terminal-first: start with the sidebar tucked away, like a plain terminal window.
     @State private var showSidebar = Preferences.current.startup != .terminal
+    @AppStorage("compactToolbar") private var compact = true
     @State private var sidebarSearch = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var app = app
+        let _ = app.styleRevision
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                if showSidebar {
+                if showSidebar && !app.hideChrome {
                     SidebarPanel(search: $sidebarSearch)
                 }
                 detail
@@ -55,19 +57,21 @@ struct RootView: View {
             .onChange(of: app.showPalette) { if app.showPalette, app.drawer == .settings { app.drawer = nil } }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
-                if #available(macOS 26, *) {
-                    ToolbarItem { ToolbarStatus() }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem { ToolbarStatus() }
+                if !compact {
+                    if #available(macOS 26, *) {
+                        ToolbarItem { ToolbarStatus() }
+                            .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem { ToolbarStatus() }
+                    }
                 }
                 ToolbarItem(placement: .navigation) {
                     Button("Toggle Sidebar", systemImage: "sidebar.left") { showSidebar.toggle() }
                         .help("Toggle Sidebar (⌃⌘S)")
-                        .keyboardShortcut("s", modifiers: [.command, .control])
+                        .mapped("Toggle Sidebar")
                 }
             }
-            if showsStatusBar, let session = app.activeSession {
+            if showsStatusBar, !app.hideChrome, let session = app.activeSession {
                 TerminalStatusBar(session: session, theme: theme)
                     .id(session.id)
             }
@@ -109,13 +113,20 @@ struct RootView: View {
         .sheet(item: $app.snippetRun) { request in
             SnippetRunSheet(request: request)
         }
+        .toolbarVisibility(app.hideChrome ? .hidden : .automatic, for: .windowToolbar)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            if (note.object as? NSWindow) === app.window { app.endPresentation() }
+        }
+        .background(WindowReader(app: app))
+        .sheet(item: $app.panel, onDismiss: { app.activeSession?.focusTerminal() }) { panel in UtilityView(panel: panel) }
         .onAppear {
             AppAppearance.apply(appearance)
             app.modelContext = modelContext
-            app.openMainWindow = { [openWindow] in openWindow(id: "main") }
+            if app.extraWindow == nil { app.openMainWindow = { [openWindow] in openWindow(id: "main") } }
+            else { app.openMainWindow = { [weak app] in app?.window?.makeKeyAndOrderFront(nil) } }
             app.seedDefaultsIfNeeded()
             #if DEBUG
-            DebugDemo.run(app: app, context: modelContext)
+                DebugDemo.run(app: app, context: modelContext)
             #endif
             app.windowDidAppear()
         }
@@ -143,11 +154,15 @@ struct RootView: View {
             if let session = app.sessions.first(where: { $0.id == id }) {
                 // Keep the strip mounted while the terminal changes underneath it.
                 VStack(spacing: 0) {
-                    if app.sessions.count > 1 {
-                        SessionTabBar(theme: theme)
+                    if !app.hideChrome { SessionTabBar(theme: theme) }
+                    if let i = app.tabIndex, app.tabs[i].tree.ids.count > 1, !app.tabs[i].zoom, !app.presenting {
+                        let tab = app.tabs[i]
+                        PaneView(tree: Binding(get: { app.tabs.first { $0.id == tab.id }?.tree ?? tab.tree },
+                                               set: { value in if let j = app.tabs.firstIndex(where: {$0.id == tab.id}) { app.tabs[j].tree = value } }), theme: theme)
+                            .id(tab.id)
+                    } else {
+                        SessionView(session: session, theme: theme).id(session.id)
                     }
-                    SessionView(session: session, theme: theme)
-                        .id(session.id)
                 }
             } else {
                 HostsHomeView()

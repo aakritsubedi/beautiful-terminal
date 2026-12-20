@@ -19,11 +19,7 @@ struct HostsHomeView: View {
 
     private var filtered: [Host] {
         guard !trimmed.isEmpty, target == nil else { return hosts }
-        return hosts.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmed) || $0.hostname.localizedCaseInsensitiveContains(trimmed)
-                || $0.username.localizedCaseInsensitiveContains(trimmed) || ($0.group ?? "").localizedCaseInsensitiveContains(trimmed)
-                || $0.tags.contains { $0.localizedCaseInsensitiveContains(trimmed) }
-        }
+        return hosts.filter { $0.matchesSearch(trimmed) }
     }
 
     private var recent: [Host] {

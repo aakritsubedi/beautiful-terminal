@@ -9,9 +9,10 @@ struct ImportSSHConfigSheet: View {
     @State private var entries: [SSHConfigEntry] = []
     @State private var selected = Set<String>()
     @State private var loaded = false
+    @State private var preferSystem = false
 
     private func alreadyImported(_ e: SSHConfigEntry) -> Bool {
-        existing.contains { $0.hostname == e.hostname && $0.username == (e.user ?? NSUserName()) && $0.port == (e.port ?? 22) }
+        existing.contains { ($0.hostname == e.hostname || ($0.authMethod == .openSSH && $0.hostname == e.alias)) && $0.username == (e.user ?? NSUserName()) && $0.port == (e.port ?? 22) }
     }
 
     var body: some View {
@@ -44,6 +45,7 @@ struct ImportSSHConfigSheet: View {
                                     .font(.caption.monospaced()).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if e.proxyJump != nil { Text("OpenSSH · Jump host").font(.caption) }
                             if let key = e.identityFile {
                                 Label((key as NSString).lastPathComponent, systemImage: "key.fill")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -63,6 +65,7 @@ struct ImportSSHConfigSheet: View {
             Divider()
 
             HStack {
+                Toggle("Use OpenSSH for all", isOn: $preferSystem)
                 Text("\(selected.count) selected").foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -86,9 +89,10 @@ struct ImportSSHConfigSheet: View {
         let colors = HostColor.allCases
         for (i, e) in entries.enumerated() where selected.contains(e.id) {
             let keyPath = e.identityFile ?? (FileManager.default.fileExists(atPath: defaultKey) ? defaultKey : nil)
+            let system = preferSystem || e.proxyJump != nil
             let host = Host(
-                name: e.alias, hostname: e.hostname, port: e.port ?? 22, username: e.user ?? NSUserName(),
-                authMethod: keyPath != nil ? .key : .password,
+                name: e.alias, hostname: system ? e.alias : e.hostname, port: e.port ?? 22, username: e.user ?? NSUserName(),
+                authMethod: system ? .openSSH : (keyPath != nil ? .key : .password),
                 keyPath: keyPath?.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
                 group: "Imported", colorName: colors[i % colors.count].rawValue)
             modelContext.insert(host)

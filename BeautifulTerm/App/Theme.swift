@@ -181,7 +181,8 @@ struct TerminalTheme: Identifiable, Hashable {
     var colorScheme: ColorScheme { isDark ? .dark : .light }
 
     /// Selectable themes, dark first. "Automatic" is not in this list; see `resolve`.
-    static let all: [TerminalTheme] = [slate, charcoal, dusk, midnight, graphite, aurora,
+    static var all: [TerminalTheme] { builtIns + ImportedTheme.saved.map(\.theme) }
+    static let builtIns: [TerminalTheme] = [slate, charcoal, dusk, midnight, graphite, aurora,
         dracula, nord, tokyoNight, mocha, gruvbox, daylight, paper, linen, latte]
 
     static let automaticID = "auto"
@@ -191,7 +192,7 @@ struct TerminalTheme: Identifiable, Hashable {
     static let defaultDark = slate
     static let defaultLight = daylight
 
-    static func named(_ id: String) -> TerminalTheme { all.first { $0.id == id } ?? slate }
+    static func named(_ id: String) -> TerminalTheme { (id.hasPrefix("imported.") ? all : builtIns).first { $0.id == id } ?? slate }
 
     /// The theme for a stored id; "auto" follows the app's light or dark appearance.
     static func resolve(_ id: String, dark: Bool) -> TerminalTheme {

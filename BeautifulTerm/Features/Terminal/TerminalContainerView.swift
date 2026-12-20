@@ -37,13 +37,13 @@ final class TerminalHostView: NSView {
         // A disabled scroller otherwise looks like a full-height draggable thumb.
         if let scroller = terminal.subviews.compactMap({ $0 as? NSScroller }).first {
             scrollerObservation = scroller.observe(\.isEnabled, options: [.initial, .new]) { bar, _ in
-                bar.isHidden = !bar.isEnabled
+                bar.isHidden = UserDefaults.standard.bool(forKey:"hideScroll") || !bar.isEnabled
             }
             scroller.target = self
             scroller.action = #selector(scrollBarChanged(_:))
         }
         DispatchQueue.main.async { [weak terminal] in
-            terminal?.window?.makeFirstResponder(terminal)
+            (terminal as? DeveloperTerminal)?.session?.focusTerminal()
         }
     }
 
@@ -80,8 +80,8 @@ final class TerminalHostView: NSView {
             NSEvent.removeMonitor(wheelMonitor)
             self.wheelMonitor = nil
         }
-        guard let window else { return }
-        if let current { window.makeFirstResponder(current) }
+        guard window != nil else { return }
+        (current as? DeveloperTerminal)?.session?.focusTerminal()
         // SwiftTerm's scrollWheel is not overridable. Only consume events that
         // actually hit this terminal, never a drawer, popover or other pane.
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
@@ -165,7 +165,11 @@ struct AutocompletePopover: View {
         let caret = state.caretRect
         GeometryReader { geo in
             if visible {
-                let width = min(420, geo.size.width - 12)
+                if !session.ghost.isEmpty {
+                    Text(session.ghost).font(Font(session.terminalView.font)).foregroundStyle(Color(nsColor:theme.foreground).opacity(0.45)).lineLimit(1)
+                        .offset(x:caret.minX,y:caret.minY).allowsHitTesting(false)
+                }
+                let width = max(1,min(420, geo.size.width - 12))
                 let rows = min(suggestions.count, SuggestionList.maxRows)
                 let height = CGFloat(rows) * SuggestionList.rowHeight + SuggestionList.chromeHeight(suggestions, selected)
                 let fitsBelow = caret.maxY + 4 + height <= geo.size.height

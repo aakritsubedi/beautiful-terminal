@@ -145,13 +145,13 @@ struct SnippetRunSheet: View {
             } label: { Label("Copy", systemImage: "doc.on.doc") }
                 .disabled(!missing.isEmpty)
             Button {
-                targetSession?.insertCommand(rendered, execute: false)
+                targetSession?.insertCommand(rendered, execute: false, sensitive: template.inputVariables.contains { $0.isSecret })
                 finish()
             } label: { Label("Insert", systemImage: "text.insert") }
                 .disabled(!missing.isEmpty || targetSession?.state.isConnected != true)
                 .help("Type into the terminal without pressing Enter")
             Button {
-                targetSession?.insertCommand(rendered, execute: true)
+                targetSession?.insertCommand(rendered, execute: true, sensitive: template.inputVariables.contains { $0.isSecret })
                 if let s = targetSession { app.modes[s.id] = .terminal; app.selection = .session(s.id) }
                 finish()
             } label: { Label("Run", systemImage: "play.fill") }
@@ -180,7 +180,7 @@ struct SnippetRunSheet: View {
         if let current = focusedField, let i = fields.firstIndex(of: current), i + 1 < fields.count {
             focusedField = fields[i + 1]
         } else if missing.isEmpty, targetSession?.state.isConnected == true {
-            targetSession?.insertCommand(rendered, execute: true)
+            targetSession?.insertCommand(rendered, execute: true, sensitive: template.inputVariables.contains { $0.isSecret })
             finish()
         }
     }

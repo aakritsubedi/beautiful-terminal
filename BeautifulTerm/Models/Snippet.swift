@@ -41,6 +41,9 @@ final class Snippet {
 final class HistoryEntry {
     var hostID: UUID
     var command: String
+    var directory:String?
+    var duration:Double?
+    var status:Int?
     var date: Date
 
     init(hostID: UUID, command: String, date: Date = .now) {
