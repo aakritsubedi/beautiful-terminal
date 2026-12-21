@@ -14,6 +14,7 @@
 		09ACCB926A7F250E674DA238 /* ScrollbackFind.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17A76FF7BAE1EDF31D7EB03 /* ScrollbackFind.swift */; };
 		1017DB792CBC0D251E99A769 /* TemplateParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FBD184DF1AE46A6FD55B2A /* TemplateParser.swift */; };
 		11E9405DAADF65D7FAA749D4 /* Snippet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D770D507D29AC8653BA262ED /* Snippet.swift */; };
+		134A910682E968D11E35769E /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC70BADACDB4441CF594AC8B /* ThirdPartyNotices.txt */; };
 		137739A6C1AFC2CC6F2EA80F /* NIOCore in Frameworks */ = {isa = PBXBuildFile; productRef = 63093E25E1FB1E3DCF6C53C4 /* NIOCore */; };
 		13BAEF92BCFC61D107ABD90F /* HostsHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6FB62D13EDBD4D148E64A3 /* HostsHomeView.swift */; };
 		1518D241C89130A3681F5784 /* NIOSSH in Frameworks */ = {isa = PBXBuildFile; productRef = E33F28DCF91FC04F82B8F055 /* NIOSSH */; };
@@ -162,6 +163,7 @@
 		E1CB433E9D7180B08F3883D8 /* SSHConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHConnection.swift; sourceTree = "<group>"; };
 		E2414E417D5831632AF326C7 /* TerminalOptionsUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalOptionsUI.swift; sourceTree = "<group>"; };
 		E88DA4338B20D138043AC3CC /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		EC70BADACDB4441CF594AC8B /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		ECEDC66A0333C3CE5C0E64B6 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		F30AA44765C1E3F3B7B3E853 /* TerminalContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalContainerView.swift; sourceTree = "<group>"; };
 		F5BD361289FA14B82FD6473C /* ShortcutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutPanel.swift; sourceTree = "<group>"; };
@@ -420,6 +422,7 @@
 				91E9BF8F0993FD9DE25DB5C9 /* Assets.xcassets */,
 				C52F25BDEBA28ECAE4491333 /* bterm.zsh */,
 				DED29B9E31E7C32116567CA7 /* specs.json */,
+				EC70BADACDB4441CF594AC8B /* ThirdPartyNotices.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -520,6 +523,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A2DF165E61B0F2E4CC4EC95F /* Assets.xcassets in Resources */,
+				134A910682E968D11E35769E /* ThirdPartyNotices.txt in Resources */,
 				50A4B9CE1A267482A8C4C3ED /* bterm.zsh in Resources */,
 				33A8F93127F5D338CE9A9D56 /* specs.json in Resources */,
 			);
