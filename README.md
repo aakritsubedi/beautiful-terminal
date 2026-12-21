@@ -4,7 +4,7 @@ A native macOS terminal and SSH client with Fig-style autocomplete, command snip
 
 **[Download Beautiful Term for macOS](https://github.com/aakritsubedi/beautiful-terminal/releases/latest)** · Apple silicon and Intel · macOS 15 or later
 
-Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.3.0 is development-signed and has not been notarized. macOS may block the first launch.
+Open the DMG and drag Beautiful Term to Applications. Save your work and quit any running copy before replacing it. Launch the installed copy from Applications. Version 0.3.1 is development-signed and has not been notarized. macOS may block the first launch.
 
 ## Updates
 
