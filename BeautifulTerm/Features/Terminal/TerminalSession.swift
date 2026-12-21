@@ -170,7 +170,17 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored private var greeting = ""
     @ObservationIgnored private var installerFilter = InstallerOutputFilter()
     @ObservationIgnored private var integrationTask: Task<Void, Never>?
-    @ObservationIgnored private var lastOutputAt: Date?
+    @ObservationIgnored private(set) var lastOutputAt: Date?
+    /// Short name of the running command (`npm install`), nil for secret input.
+    private(set) var runningLabel: String?
+    /// Progress the running command reported (OSC 9;4) or printed (`45%`).
+    private(set) var progress: CommandProgress?
+    /// The running command is waiting for an answer (`[y/N]`, a password).
+    private(set) var needsInput = false
+    /// The last command that ran long enough to be worth announcing.
+    private(set) var lastFinish: FinishedCommand?
+    @ObservationIgnored private var progressScanner = ProgressSequenceScanner()
+    @ObservationIgnored private var activityTask: Task<Void, Never>?
     /// Keys typed while the integration installer runs; sent once it finishes.
     @ObservationIgnored private var heldInput: [UInt8]?
     private(set) var commandStartedAt: Date?
@@ -234,6 +244,15 @@ final class TerminalSession: Identifiable {
         var succeeded: Bool { exitCode == 0 }
     }
 
+    struct FinishedCommand: Equatable {
+        let id = UUID()
+        var label: String?
+        var result: CommandResult
+    }
+
+    /// Commands shorter than this finish without an announcement.
+    static let announceAfter: TimeInterval = 2
+
     /// OSC 133 (command finished) and OSC 7 (working directory) from shell integration.
     private func registerShellReports() {
         let term = terminalView.getTerminal()
@@ -280,11 +299,14 @@ final class TerminalSession: Identifiable {
         startRow = nil
         tracker.reset()
         sensitive = false
+        let label = runningLabel ?? foregroundProcess
+        clearActivity()
         guard let started = commandStartedAt else { pendingCommand = nil; return }
         commandStartedAt = nil
         let code = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
         let result = CommandResult(exitCode: code, duration: Date().timeIntervalSince(started))
         lastCommand = result
+        if result.duration >= Self.announceAfter { lastFinish = FinishedCommand(label: label, result: result) }
         lastLine = pendingCommand?.0
         if let (line, dir) = pendingCommand, !isPrivate {
             onCommandSubmitted?(line, dir, result)
@@ -484,6 +506,7 @@ final class TerminalSession: Identifiable {
         tracker.reset()
         lastCommand = nil
         commandStartedAt = nil
+        clearActivity()
         integrationActive = false
         stats.start(connection: conn)
         let seconds = UserDefaults.standard.object(forKey: "keepalive") as? Int ?? 30
@@ -638,6 +661,7 @@ final class TerminalSession: Identifiable {
         shell = nil
         foregroundProcess = nil
         completion.hide()
+        clearActivity()
         guard state == .connected else { return }
         let (clean, message) = LocalShell.describe(status: status)
         state = .closed(clean ? nil : message)
@@ -719,6 +743,7 @@ final class TerminalSession: Identifiable {
         completion.hide()
         keepAlive?.cancel()
         probeTask?.cancel()
+        clearActivity()
         state = .closed(reason)
         if reason != nil && UserDefaults.standard.bool(forKey: "autoRetry") && suggestedUsername == nil {
             retry = Task { [weak self] in
@@ -783,6 +808,7 @@ final class TerminalSession: Identifiable {
         pendingCommand = nil
         tracker.reset()
         commandStartedAt = nil
+        clearActivity()
         stats.stop()
         let shell = self.shell
         self.shell = nil
@@ -822,6 +848,81 @@ final class TerminalSession: Identifiable {
         hostKeyContinuation = nil
     }
 
+    // MARK: - Activity
+
+    private func clearActivity() {
+        activityTask?.cancel()
+        activityTask = nil
+        runningLabel = nil
+        progress = nil
+        needsInput = false
+    }
+
+    /// Reads progress reports from the stream and, while a command runs, looks
+    /// at what it prints a few times a second (never more often).
+    private func noteActivity(_ bytes: ArraySlice<UInt8>) {
+        for report in progressScanner.scan(bytes) { apply(report) }
+        guard commandStartedAt != nil, activityTask == nil else { return }
+        activityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled, let self else { return }
+                self.readActivity()
+                if Date().timeIntervalSince(self.lastOutputAt ?? .distantPast) > 0.35 { break }
+            }
+            if !Task.isCancelled { self?.activityTask = nil }
+        }
+    }
+
+    private func apply(_ report: ProgressSequenceScanner.Report) {
+        let fraction = report.percent.map { Double($0) / 100 }
+        switch report.state {
+        case 0: progress = nil
+        case 1: progress = CommandProgress(fraction: fraction ?? 0, source: .reported)
+        case 2: progress = CommandProgress(fraction: fraction ?? progress?.fraction, source: .reported, failed: true)
+        case 3: progress = CommandProgress(fraction: nil, source: .reported)
+        default: progress = CommandProgress(fraction: fraction ?? progress?.fraction, source: .reported, paused: true)
+        }
+    }
+
+    private func readActivity() {
+        guard commandStartedAt != nil, state.isConnected else { return }
+        if isInFullScreenApp {
+            if needsInput { needsInput = false }
+            return
+        }
+        let term = terminalView.getTerminal()
+        let cursorLine = term.getLine(row: term.getCursorLocation().y)?.translateToString(trimRight: true) ?? ""
+        let quiet = Date().timeIntervalSince(lastOutputAt ?? .distantPast) > 0.3
+        let asks = quiet && OutputHeuristics.asksForInput(cursorLine)
+        if asks != needsInput { needsInput = asks }
+        guard progress?.source != .reported else { return }
+        let inferred = peekLines(1).last.flatMap(OutputHeuristics.percent(in:))
+        if let inferred {
+            if progress == nil || abs((progress?.fraction ?? -1) - inferred) >= 0.005 {
+                progress = CommandProgress(fraction: inferred, source: .inferred)
+            }
+        } else if progress != nil {
+            progress = nil
+        }
+    }
+
+    /// The last non-empty lines at or above the cursor, oldest first.
+    func peekLines(_ count: Int) -> [String] {
+        let term = terminalView.getTerminal()
+        let cursorY = term.getCursorLocation().y
+        var lines: [String] = []
+        var y = cursorY
+        while y >= 0, lines.count < count, cursorY - y < 12 {
+            if let text = term.getLine(row: y)?.translateToString(trimRight: true),
+               !text.trimmingCharacters(in: .whitespaces).isEmpty {
+                lines.insert(text, at: 0)
+            }
+            y -= 1
+        }
+        return lines
+    }
+
     // MARK: - I/O
 
     private func receive(_ bytes: [UInt8]) { receive(bytes[...]) }
@@ -853,6 +954,7 @@ final class TerminalSession: Identifiable {
             return
         }
         terminalView.feed(byteArray: bytes)
+        if systemArguments == nil { noteActivity(bytes) }
         if atPrompt, !tracker.isReliable, !sensitive, !isInFullScreenApp, let inputPrefix, !inputPrefix.isEmpty,
            let line = visibleInput(), line.hasPrefix(inputPrefix), !cursorLineLooksLikeSecretPrompt {
             let recalled = String(line.dropFirst(inputPrefix.count))
@@ -880,6 +982,7 @@ final class TerminalSession: Identifiable {
         // Once the user resumes typing, Return must submit their line, never a pending preview.
         if snippetForm?.fields.isEmpty == true, !bytes.isEmpty { snippetForm = nil }
         guard let shell else { return }
+        if needsInput, !bytes.isEmpty { needsInput = false }
         if heldInput != nil {
             heldInput! += bytes
             return
@@ -899,6 +1002,7 @@ final class TerminalSession: Identifiable {
             tracker.reset()
             if bytes.contains(13) || bytes.contains(10) || bytes.contains(3) {
                 sensitive = false
+                if atPrompt { runningLabel = nil; progress = nil }
                 atPrompt = false
                 pendingCommand = nil
                 commandStartedAt = Date()
@@ -910,7 +1014,14 @@ final class TerminalSession: Identifiable {
             switch event {
             case .submitted(let line):
                 completion.hide()
-                if line.map({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? true { commandStartedAt = Date() }
+                if line.map({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? true {
+                    commandStartedAt = Date()
+                    if atPrompt || !integrationActive {
+                        runningLabel = line.flatMap(OutputHeuristics.label(for:))
+                        progress = nil
+                        needsInput = false
+                    }
+                }
                 startRow = absoluteCursorRow
                 if atPrompt, !sensitive, !isPrivate, let line, HistoryPolicy.allows(line, exclusions: UserDefaults.standard.string(forKey: "exclude") ?? "") {
                     pendingCommand = (line, cwd)
